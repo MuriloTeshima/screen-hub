@@ -1,3 +1,5 @@
+![Screen Hub](docs/banner.png)
+
 # Screen Hub
 
 ![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
@@ -106,8 +108,8 @@ hub/engine.py        sole owner of the display: fetches data, picks the screen, 
 hub/gui.py           window (tkinter + sv-ttk) and tray icon (pystray)
 hub/screens/         one screen per file
 library/             display drivers (from the turing-smart-screen-python project)
-res/                 fonts and icon
-packaging/           PyInstaller recipe and Windows installer script
+res/                 fonts, icons and source artwork
+packaging/           PyInstaller recipe, Windows installer script and image asset builder
 docs/screenshots/    screen captures used in this README
 ```
 
@@ -137,4 +139,4 @@ building the installer and publishing a release.
 The display drivers in `library/` come from
 [turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine
 and contributors. License GPL-3.0-or-later (see `LICENSE`). Fonts: Roboto (Apache 2.0) and JetBrains Mono
-(OFL 1.1). Icon: see `res/icons/app/AUTHOR.md`.
+(OFL 1.1). Icon and banner: original artwork for this project (`res/artwork/`).

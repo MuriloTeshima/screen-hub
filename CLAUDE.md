@@ -30,7 +30,8 @@ See `README.md` for usage and the list of screens.
 - `library/`: display drivers copied from the turing-smart-screen-python project (mathoudebine). Avoid
   changing them; if needed, keep the original behavior.
 - `packaging/`: PyInstaller recipe (`screen-hub.spec`) and Inno Setup script (`screen-hub.iss`) for the
-  Windows installer.
+  Windows installer. `make_assets.py` rebuilds the icons (`res/icons/app/`) and `docs/banner.png` from
+  the artwork in `res/artwork/`; rerun it after changing the artwork or the screenshots.
 
 ## Conventions
 
