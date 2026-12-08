@@ -1,12 +1,38 @@
 # Screen Hub
 
+![Licença: GPL-3.0-or-later](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0--or--later-blue)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Windows, macOS e Linux](https://img.shields.io/badge/plataformas-Windows%20%7C%20macOS%20%7C%20Linux-555)
+
 Telas customizadas para smart screens USB-C (Turing Smart Screen, XuanFang, Kipye, WeAct): relógio e clima,
 Bitcoin, GitHub, monitor do PC, Spotify e Pomodoro, fixas ou em rotação. Controlado por uma janela com
 prévia ao vivo e por um ícone na bandeja do sistema.
 
+| | | |
+|:-:|:-:|:-:|
+| ![Relógio e clima](docs/screenshots/clock.png) | ![Bitcoin](docs/screenshots/bitcoin.png) | ![GitHub](docs/screenshots/github.png) |
+| Relógio + clima | Bitcoin | GitHub |
+| ![Monitor do PC](docs/screenshots/pc.png) | ![Spotify](docs/screenshots/spotify.png) | ![Pomodoro](docs/screenshots/pomodoro.png) |
+| Monitor do PC | Spotify | Pomodoro |
+
+## Recursos
+
+- Seis telas prontas, desenhadas para qualquer resolução e orientação.
+- Modo fixo (uma tela) ou rotação, com tempo e ordem por tela.
+- Janela com prévia ao vivo e uma aba de configurações por tela; ícone na bandeja para o dia a dia.
+- O Pomodoro toma a tela enquanto roda e devolve quando termina.
+- Reconexão automática se a tela for desconectada.
+- Revisão `SIMU` para usar e desenvolver sem hardware.
+- Criar uma tela nova é um arquivo só (veja [Criar uma tela nova](#criar-uma-tela-nova)).
+
 ## Instalação
 
+Requer Python 3.10 ou mais novo (com tkinter, que já vem na instalação padrão do Windows e do macOS; no
+Linux pode ser o pacote `python3-tk`).
+
 ```bash
+git clone https://github.com/MuriloTeshima/screen-hub.git
+cd screen-hub
 pip install -r requirements.txt
 ```
 
@@ -58,6 +84,7 @@ hub/gui.py           janela (tkinter + sv-ttk) e ícone na bandeja (pystray)
 hub/screens/         uma tela por arquivo
 library/             drivers das telas (do projeto turing-smart-screen-python)
 res/                 fontes e ícone
+docs/screenshots/    capturas das telas usadas neste README
 ```
 
 - Uma thread por tela busca os dados (`fetch()`) só enquanto a tela está em uso.
@@ -75,6 +102,10 @@ res/                 fontes e ícone
    - configurações: `fields = [Field(...)]` viram campos numa aba da janela (salvos em `hub-config.yaml`)
    - ações: `actions = [(id, rótulo)]` viram botões na aba e um submenu na bandeja (`run_action()`)
 2. Adicione a classe na lista `SCREENS` em `hub/screens/__init__.py`.
+
+## Contribuir
+
+Ideias, bugs e telas novas são bem-vindos: veja [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Créditos e licença
 

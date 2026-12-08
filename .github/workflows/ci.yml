@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Compile all sources
+        run: python -m compileall -q screen-hub.py hub library
+      - name: SPDX header in every hub source file
+        shell: bash
+        run: |
+          missing=$(grep -L "SPDX-License-Identifier: GPL-3.0-or-later" screen-hub.py $(git ls-files 'hub/*.py') || true)
+          if [ -n "$missing" ]; then echo "Missing SPDX header:"; echo "$missing"; exit 1; fi
+      - name: Render every screen without data
+        shell: bash
+        run: |
+          python - <<'PY'
+          from hub.screens import SCREENS
+
+          for cls in SCREENS:
+              screen = cls()
+              screen.configure({})
+              for w, h in ((480, 320), (320, 480), (800, 480)):
+                  assert screen.render(w, h).size == (w, h), cls.id
+              print("ok", cls.id)
+          PY
