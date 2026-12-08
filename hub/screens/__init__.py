@@ -9,9 +9,10 @@ from hub.screens.forecast import ForecastScreen
 from hub.screens.github import GitHubScreen
 from hub.screens.markets import MarketsScreen
 from hub.screens.media import MediaScreen
+from hub.screens.network import NetworkScreen
 from hub.screens.pc import PcScreen
 from hub.screens.pomodoro import PomodoroScreen
 from hub.screens.spotify import SpotifyScreen
 
-SCREENS = [ClockScreen, ForecastScreen, CalendarScreen, MarketsScreen, GitHubScreen, PcScreen, SpotifyScreen,
-           MediaScreen, PomodoroScreen]
+SCREENS = [ClockScreen, ForecastScreen, CalendarScreen, MarketsScreen, GitHubScreen, PcScreen, NetworkScreen,
+           SpotifyScreen, MediaScreen, PomodoroScreen]

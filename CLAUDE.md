@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, Spotify, now playing,
+Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, network, Spotify, now playing,
 Pomodoro) on a USB-C smart screen, fixed or in rotation, controlled from a tkinter window and a tray icon.
 See `README.md` for usage and the list of screens.
 
@@ -35,6 +35,9 @@ See `README.md` for usage and the list of screens.
   `winrt-*` packages (imported inside `fetch()`, Windows only) and `playerctl` on Linux.
 - `hub/screens/forecast.py` reuses the icons and `geocode()` of `clock.py`; with no city of its own it
   follows the clock's city through `clock.shared`.
+- `hub/screens/network.py` times TCP connections for the latency (no ping subprocess, no admin) and runs
+  the speed test in its own thread, started from `fetch()` or the page button; the server refuses downloads
+  above ~50 MB per request, so it fetches several smaller files.
 - `hub/screens/calendar.py` reads iCal addresses, which are secrets: its errors are raised as
   `CalendarError` with a message that never contains the address, because `Screen.update()` logs the
   exception text.
