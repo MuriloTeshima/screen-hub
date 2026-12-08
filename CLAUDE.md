@@ -16,7 +16,11 @@ See `README.md` for usage and the list of screens.
 - `hub/engine.py`: **sole owner of the serial port**. One thread per screen calls `fetch()` while the
   screen is active (fixed, in the rotation or in `takeover()`); a display thread picks the screen, calls
   `render()` and sends it with `DisplayPILImage`. Redraws when `screen.version` or `screen.frame_key()`
-  change.
+  change. Partial updates: `dirty_regions()` compares the new frame with the last one sent (`Engine.sent`)
+  and only the changed boxes are sent; a full frame goes out after (re)connecting, when settings are
+  applied or when `display.partial_updates` is off.
+- `hub/instance.py`: single instance through a loopback TCP port (47821). A second start asks the
+  running one to show its window and exits. Tests that start the app twice will hit this.
 - `hub/gui.py`: window (Screens and Display tabs, plus one tab per screen with `fields`/`actions`) and tray
   icon (pystray, in another thread: callbacks go to the `self.actions` queue, processed in the Tk `_tick`).
 - `hub/config.py`: `hub-config.yaml` (`fixed` / `rotate` modes, rotation, display, `screens.<id>` with each

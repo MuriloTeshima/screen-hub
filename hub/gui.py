@@ -123,6 +123,7 @@ class HubWindow:
         self.rev_var, self.port_var = tk.StringVar(), tk.StringVar()
         self.orient_var, self.bright_var = tk.StringVar(), tk.IntVar()
         self.width_var, self.height_var = tk.IntVar(), tk.IntVar()
+        self.partial_var = tk.BooleanVar()
         ttk.Label(disp, text="Revision").grid(row=0, column=0, sticky="w")
         ttk.Combobox(disp, textvariable=self.rev_var, values=REVISIONS, state="readonly", width=10).grid(
             row=0, column=1, sticky="w", padx=6, pady=4)
@@ -146,6 +147,8 @@ class HubWindow:
         ttk.Label(bright, textvariable=self.bright_var, width=4).grid(row=0, column=1, padx=6)
         self.bright_warn = ttk.Label(disp, text="", foreground="#e0a030")
         self.bright_warn.grid(row=5, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(disp, text="Send only the parts of the image that changed (faster)",
+                        variable=self.partial_var).grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.bright_var.trace_add("write", lambda *a: self._update_warning())
         self.rev_var.trace_add("write", lambda *a: self._update_warning())
 
@@ -244,6 +247,7 @@ class HubWindow:
         self.bright_var.set(int(d["brightness"]))
         self.width_var.set(int(d["width"]))
         self.height_var.set(int(d["height"]))
+        self.partial_var.set(bool(d.get("partial_updates", True)))
         for sid, fields in self.field_vars.items():
             settings = cfg["screens"].get(sid, {})
             for key, (field, var) in fields.items():
@@ -271,7 +275,8 @@ class HubWindow:
             w, h = cfg["display"]["width"], cfg["display"]["height"]
         cfg["display"] = {"revision": self.rev_var.get(), "com_port": self.port_var.get().strip() or "AUTO",
                           "width": min(w, h), "height": max(w, h),  # stored for portrait orientation
-                          "brightness": int(self.bright_var.get()), "orientation": orientation}
+                          "brightness": int(self.bright_var.get()), "orientation": orientation,
+                          "partial_updates": bool(self.partial_var.get())}
         for sid, fields in self.field_vars.items():
             settings = cfg["screens"].setdefault(sid, {})
             for key, (field, var) in fields.items():

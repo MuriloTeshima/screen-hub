@@ -21,6 +21,8 @@ live preview and from a system tray icon.
 - Fixed mode (one screen) or rotation, with per-screen time and order.
 - Window with a live preview and one settings tab per screen; tray icon for everyday use.
 - The Pomodoro takes over the display while it runs and gives it back when it ends.
+- Partial updates: only the parts of the image that changed are sent, so timers and progress bars stay
+  smooth even on slow displays.
 - Automatic reconnection if the display is unplugged.
 - `SIMU` revision to use and develop without hardware.
 - Adding a screen takes a single file (see [Create a new screen](#create-a-new-screen)).
@@ -59,7 +61,10 @@ versioned).
 ## Usage
 
 - Closing the window with X only hides it; to exit, use **Quit** in the tray icon menu.
+- Only one Screen Hub runs at a time: starting it again brings the running window to the front.
 - Changes in the **Screens** tab apply immediately; the other tabs use the **Apply** button.
+- If the image shows glitches on your display, turn off **Send only the parts of the image that changed**
+  in the Display tab.
 - Without a display connected, choose the **SIMU** revision in the Display tab: the window preview keeps
   working.
 - Set the `SCREEN_HUB_DATA_DIR` environment variable to keep settings, login and log in another folder.
@@ -96,6 +101,7 @@ saved with `setx` is read even without restarting the terminal.
 screen-hub.py        entry point
 hub/paths.py         where resources are read and user files are written
 hub/config.py        reads/writes hub-config.yaml
+hub/instance.py      single-instance guard
 hub/engine.py        sole owner of the display: fetches data, picks the screen, draws and sends
 hub/gui.py           window (tkinter + sv-ttk) and tray icon (pystray)
 hub/screens/         one screen per file

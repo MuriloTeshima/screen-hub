@@ -15,7 +15,7 @@ HUB_CONFIG_FILE = DATA_DIRECTORY / "hub-config.yaml"
 MODES = ("fixed", "rotate")  # one screen / rotation between screens
 DEFAULT_ROTATION_S = 30
 DEFAULT_DISPLAY = {"revision": "A", "com_port": "AUTO", "width": 320, "height": 480, "brightness": 20,
-                   "orientation": "landscape"}
+                   "orientation": "landscape", "partial_updates": True}
 
 
 def load(screen_classes) -> dict:

@@ -8,6 +8,7 @@ import copy
 import threading
 import time
 
+import numpy as np
 import serial
 from PIL import Image
 
@@ -29,6 +30,12 @@ LCD_CLASSES = {"A": LcdCommRevA, "B": LcdCommRevB, "C": LcdCommRevC, "D": LcdCom
 REVISIONS = list(LCD_CLASSES.keys())
 
 LCD_RETRY_S = 5  # Delay between two attempts to open the display
+
+# Partial updates: only the regions that changed since the last frame are sent to the display
+RGB565_MASK = np.array([0xF8, 0xFC, 0xF8], dtype=np.uint8)  # bits the display keeps of each channel
+DIRTY_GAP = 12  # unchanged rows/columns tolerated inside one region (px)
+MAX_REGIONS = 8  # above this, one box around everything (each region costs a command)
+FULL_FRAME_RATIO = 0.6  # changed area above which the whole frame is sent
 
 
 class LcdError(Exception):
@@ -72,6 +79,42 @@ def open_lcd(display: dict):
     return lcd
 
 
+def _runs(flags, gap):
+    """(start, end) of each group of True values, joining groups separated by at most `gap` False values."""
+    idx = np.flatnonzero(flags)
+    if idx.size == 0:
+        return []
+    cuts = np.flatnonzero(np.diff(idx) > gap)
+    starts = np.concatenate(([idx[0]], idx[cuts + 1]))
+    ends = np.concatenate((idx[cuts], [idx[-1]]))
+    return [(int(a), int(b) + 1) for a, b in zip(starts, ends)]
+
+
+def dirty_regions(old: Image.Image, new: Image.Image):
+    """Boxes (x0, y0, x1, y1) of `new` that look different from `old` on the display.
+    [] when nothing changed, None when the whole frame should be sent."""
+    if old is None or old.size != new.size:
+        return None
+    a = np.asarray(old.convert("RGB")) & RGB565_MASK
+    b = np.asarray(new.convert("RGB")) & RGB565_MASK
+    diff = (a != b).any(axis=2)
+    boxes = []
+    for y0, y1 in _runs(diff.any(axis=1), DIRTY_GAP):  # horizontal bands, then columns inside each band
+        band = diff[y0:y1]
+        for x0, x1 in _runs(band.any(axis=0), DIRTY_GAP):
+            rows = np.flatnonzero(band[:, x0:x1].any(axis=1))
+            boxes.append((x0, y0 + int(rows[0]), x1, y0 + int(rows[-1]) + 1))
+    if not boxes:
+        return []
+    if len(boxes) > MAX_REGIONS:
+        boxes = [(min(b[0] for b in boxes), min(b[1] for b in boxes),
+                  max(b[2] for b in boxes), max(b[3] for b in boxes))]
+    area = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in boxes)
+    if area > FULL_FRAME_RATIO * new.size[0] * new.size[1]:
+        return None
+    return boxes
+
+
 class Engine:
     def __init__(self, cfg: dict):
         self.cfg = copy.deepcopy(cfg)
@@ -88,6 +131,7 @@ class Engine:
         self.next_lcd_try = 0.0
         self.reopen = False
         self.led = None
+        self.sent = None  # last frame the display received (None = send a full frame)
 
         self.current = None  # screen currently displayed
         self.shown_version = None
@@ -233,7 +277,8 @@ class Engine:
                     self.current, self.shown_version, self.shown_key = sid, screen.version, key
                     img = screen.render(*frame_size(cfg["display"]))
                     self.preview = img
-                    self._send(img, screen.led_color())
+                    self._send(img, screen.led_color(), partial=cfg["display"].get("partial_updates", True)
+                               and not force)
             self._wait(0.5)
 
         # Exit: turn the display off
@@ -249,11 +294,17 @@ class Engine:
         self.wake.wait(timeout)
         self.wake.clear()
 
-    def _send(self, img, led):
+    def _send(self, img, led, partial=True):
         if self.lcd is None:
             return
         try:
-            self.lcd.DisplayPILImage(img)
+            regions = dirty_regions(self.sent, img) if partial else None
+            if regions is None:
+                self.lcd.DisplayPILImage(img)
+            else:
+                for box in regions:
+                    self.lcd.DisplayPILImage(img.crop(box), box[0], box[1])
+            self.sent = img
             if led is not None and led != self.led:
                 self.lcd.SetBackplateLedColor(led_color=led)
                 self.led = led
@@ -272,4 +323,5 @@ class Engine:
             except Exception:
                 pass
             self.lcd = None
+        self.sent = None
 

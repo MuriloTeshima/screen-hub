@@ -41,7 +41,7 @@ if sys.stderr is None:
 paths.DATA_DIRECTORY.mkdir(parents=True, exist_ok=True)
 os.chdir(paths.DATA_DIRECTORY)
 
-from hub import config as hub_config  # noqa: E402
+from hub import config as hub_config, instance  # noqa: E402
 from hub.engine import Engine  # noqa: E402
 from hub.gui import HubWindow, ICON_PATH  # noqa: E402
 from hub.screens import SCREENS  # noqa: E402
@@ -69,9 +69,22 @@ def main():
     if args.self_test:
         sys.exit(self_test())
 
+    # Only one hub can own the display: a second start just brings the running window to the front
+    # (or does nothing when started hidden, e.g. at sign-in)
+    running = {}
+
+    def show_window():
+        window = running.get("window")
+        if window is not None:
+            window.actions.put(window.show)
+
+    if not instance.acquire(show_window, show_existing=not args.tray):
+        sys.exit(0)
+
     engine = Engine(hub_config.load(SCREENS))
     engine.start()
     window = HubWindow(engine, start_hidden=args.tray)
+    running["window"] = window
 
     # Ctrl+C in the terminal: same clean exit as the "Sair" menu entry
     signal.signal(signal.SIGINT, lambda *a: window.actions.put(window.quit))
