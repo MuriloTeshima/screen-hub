@@ -25,7 +25,8 @@ See `README.md` for usage and the list of screens.
 - `hub/instance.py`: single instance through a loopback TCP port (47821). A second start asks the
   running one to show its window and exits. Tests that start the app twice will hit this.
 - `hub/gui.py`: window (navigation list beside the settings: General pages Screens / Display / About, then one page
-  per screen built from its `fields`/`actions`; never horizontal tabs, the window width must stay fixed) and tray
+  per screen built from its `fields`/`actions`; never horizontal tabs, the window size must stay fixed: every page lives in a `ScrollFrame` of the same size,
+  `PAGE_HEIGHT` tall, and a taller page scrolls) and tray
   icon (pystray, in another thread: callbacks go to the `self.actions` queue, processed in the Tk `_tick`).
 - `hub/update.py`: `UpdateChecker` thread asks the GitHub API for the latest release once a day
   (`check_updates` in the config, About page) and exposes `available` / `url` / `status`, which the window

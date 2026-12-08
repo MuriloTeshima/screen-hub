@@ -33,9 +33,11 @@ except Exception:
     pystray = None
 
 ICON_PATH = MAIN_DIRECTORY / "res/icons/app/64.png"
-PREVIEW_MAX = (400, 300)
-NAV_WIDTH = 150  # navigation list (px)
-NAV_ROWS = 14  # entries visible without scrolling
+PREVIEW_MAX = (300, 225)
+NAV_WIDTH = 140  # navigation list (px)
+NAV_ROWS = 18  # entries visible without scrolling
+PAGE_HEIGHT = 340  # page area (px): a taller page scrolls, so the window does not grow with the settings
+PAGE_TEXT = 400  # width at which the texts of a page wrap (px)
 ORIENTATIONS = {"landscape": "Landscape", "portrait": "Portrait"}
 
 
@@ -73,6 +75,50 @@ def read_int(var, low, high, fallback):
         return max(low, min(high, int(float(var.get()))))
     except (tk.TclError, ValueError):
         return fallback
+
+
+class ScrollFrame(ttk.Frame):
+    """Area of a fixed size whose content (`body`) scrolls vertically when it is taller."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        background = ttk.Style().lookup("TFrame", "background") or self.winfo_toplevel().cget("background")
+        self.canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0, background=background, width=10, height=10)
+        self.bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.sized = False
+        # The canvas keeps the size it is given: if it stretched with the bar, showing and hiding the bar
+        # would resize it and never settle
+        self.canvas.grid(row=0, column=0, sticky="nw")
+        self.bar.grid(row=0, column=1, sticky="ns", padx=(4, 0))
+        self.columnconfigure(1, minsize=self.bar.winfo_reqwidth() + 4)  # same width with or without the bar
+        self.body = ttk.Frame(self.canvas)
+        self.canvas.create_window(0, 0, window=self.body, anchor="nw")
+        self.body.bind("<Configure>", lambda e: self._update())
+        self.canvas.bind("<Configure>", lambda e: self._update())
+
+    def set_size(self, width, height):
+        self.height = height
+        self.sized = True
+        self.canvas.configure(width=width, height=height)
+        self._update()
+
+    def scrollable(self):
+        return self.sized and self.body.winfo_reqheight() > self.height
+
+    def _update(self):
+        if not self.sized:
+            return
+        self.canvas.configure(scrollregion=(0, 0, self.body.winfo_reqwidth(), self.body.winfo_reqheight()))
+        if self.scrollable():
+            self.bar.grid()
+        else:
+            self.bar.grid_remove()
+            self.canvas.yview_moveto(0)
+
+    def scroll(self, steps):
+        if self.scrollable():
+            self.canvas.yview_scroll(steps, "units")
 
 
 class DateTimeVar:
@@ -220,6 +266,7 @@ class HubWindow:
         self.pages = ttk.Frame(right)
         self.pages.grid(sticky="nsew")
         self.page_frames = {}  # {page id: frame}
+        self.page_scrolls = {}  # {page id: ScrollFrame with the page content}
         self.current_page = "show"
 
         self._add_group("GENERAL")
@@ -233,6 +280,19 @@ class HubWindow:
             scroll = ttk.Scrollbar(nav_box, orient="vertical", command=self.nav.yview)
             scroll.grid(row=0, column=1, sticky="ns")
             self.nav.configure(yscrollcommand=scroll.set)
+        # Every page gets the same area: as wide as the widest one, and no taller than PAGE_HEIGHT
+        self.root.update_idletasks()
+        width = max(s.body.winfo_reqwidth() for s in self.page_scrolls.values())
+        height = min(PAGE_HEIGHT, max(s.body.winfo_reqheight() for s in self.page_scrolls.values()))
+        for scroll in self.page_scrolls.values():
+            scroll.set_size(width, height)
+        # The wheel scrolls the page; over a selector it would otherwise change its value by accident
+        for cls in ("TCombobox", "TSpinbox"):
+            for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                self.root.unbind_class(cls, event)
+        self.root.bind_all("<MouseWheel>", lambda e: self._on_wheel(e, -1 if e.delta > 0 else 1))
+        self.root.bind_all("<Button-4>", lambda e: self._on_wheel(e, -1))
+        self.root.bind_all("<Button-5>", lambda e: self._on_wheel(e, 1))
         self.select_page(self.current_page)
 
         buttons = ttk.Frame(right)
@@ -248,13 +308,22 @@ class HubWindow:
     def _add_page(self, page_id, title) -> ttk.Frame:
         """New entry in the navigation list; returns the frame to fill with the page content."""
         self.nav.insert("", "end", iid=page_id, text=f"  {title}")
-        page = ttk.Frame(self.pages, padding=(12, 0, 4, 4))
+        page = ttk.Frame(self.pages, padding=(12, 0, 0, 4))
         page.grid(row=0, column=0, sticky="nsew")  # all pages share one cell: the selected one is raised
-        ttk.Label(page, text=title, font=("Segoe UI", 13, "bold")).grid(sticky="w", pady=(0, 10))
-        body = ttk.Frame(page)
-        body.grid(sticky="nsew")
+        ttk.Label(page, text=title, font=("Segoe UI", 13, "bold")).grid(sticky="w", pady=(0, 8))
+        scroll = ScrollFrame(page)
+        scroll.grid(sticky="nsew")
         self.page_frames[page_id] = page
-        return body
+        self.page_scrolls[page_id] = scroll
+        return scroll.body
+
+    def _on_wheel(self, event, steps):
+        """Mouse wheel anywhere over the page area scrolls the current page (the navigation list scrolls itself)."""
+        widget = self.root.winfo_containing(event.x_root, event.y_root)
+        while widget is not None and widget is not self.pages:
+            widget = getattr(widget, "master", None)
+        if widget is self.pages:
+            self.page_scrolls[self.current_page].scroll(steps)
 
     def select_page(self, page_id):
         self.current_page = page_id
@@ -347,7 +416,7 @@ class HubWindow:
                 if field.kind == "choice":
                     var = tk.StringVar()
                     labels = [label for _, label in field.choices] + ([CUSTOM_CHOICE] if field.custom else [])
-                    box = ttk.Combobox(tab, textvariable=var, values=labels, width=34,
+                    box = ttk.Combobox(tab, textvariable=var, values=labels, width=30,
                                        state="normal" if field.custom else "readonly")
                     box.bind("<<ComboboxSelected>>", lambda e, c=box, v=var: self._choice_selected(c, v))
                 elif field.kind == "int":
@@ -356,7 +425,7 @@ class HubWindow:
                 elif field.kind == "folder":
                     var = tk.StringVar()
                     box = ttk.Frame(tab)
-                    ttk.Entry(box, textvariable=var, width=26).grid(row=0, column=0)
+                    ttk.Entry(box, textvariable=var, width=20).grid(row=0, column=0)
                     ttk.Button(box, text="Browse...", command=lambda v=var: self._browse_folder(v)).grid(
                         row=0, column=1, padx=(6, 0))
                 elif field.kind == "datetime":
@@ -368,7 +437,7 @@ class HubWindow:
                     var = DurationVar(box)
                 else:
                     var = tk.StringVar()
-                    box = ttk.Entry(tab, textvariable=var, width=36)
+                    box = ttk.Entry(tab, textvariable=var, width=30)
                 box.grid(row=row, column=1, sticky="w", padx=6)
                 widgets = [label, box]
             self.field_vars[sid][field.key] = (field, var)
@@ -402,11 +471,11 @@ class HubWindow:
 
         status = tk.StringVar()
         self.screen_status[sid] = status
-        ttk.Label(tab, textvariable=status, foreground="#5fb3ff", wraplength=480).grid(
+        ttk.Label(tab, textvariable=status, foreground="#5fb3ff", wraplength=PAGE_TEXT).grid(
             row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
         row += 1
         if screen.help_text:
-            ttk.Label(tab, text=screen.help_text, wraplength=480, justify="left").grid(
+            ttk.Label(tab, text=screen.help_text, wraplength=PAGE_TEXT, justify="left").grid(
                 row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
     def _browse_folder(self, var):
@@ -437,7 +506,7 @@ class HubWindow:
         self.update_status_var = tk.StringVar()
         ttk.Label(row, textvariable=self.update_status_var).grid(row=0, column=1, padx=8)
         ttk.Label(tab, text="The check only asks GitHub for the latest release. Nothing is downloaded or "
-                            "installed automatically.", wraplength=480, justify="left").grid(sticky="w", pady=(12, 0))
+                            "installed automatically.", wraplength=PAGE_TEXT, justify="left").grid(sticky="w", pady=(12, 0))
 
     def open_download(self):
         webbrowser.open(self.updates.url)
@@ -453,7 +522,7 @@ class HubWindow:
                 row=i, column=0, sticky="w")
             ttk.Spinbox(self.rot_box, from_=5, to=3600, increment=5, textvariable=seconds, width=6).grid(
                 row=i, column=1, padx=6, pady=2)
-            ttk.Label(self.rot_box, text="seconds").grid(row=i, column=2, sticky="w")
+            ttk.Label(self.rot_box, text="s").grid(row=i, column=2, sticky="w")
             ttk.Button(self.rot_box, text="↑", width=2, command=lambda k=i: self._move(k, -1)).grid(
                 row=i, column=3, padx=(8, 2))
             ttk.Button(self.rot_box, text="↓", width=2, command=lambda k=i: self._move(k, 1)).grid(row=i, column=4)

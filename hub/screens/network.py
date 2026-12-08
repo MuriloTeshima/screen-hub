@@ -101,7 +101,7 @@ class NetworkScreen(Screen):
     name = "Network"
     refresh_s = 3
     rotation_default = False
-    fields = [Field("host", "Extra host to measure (optional)", "str", ""),
+    fields = [Field("host", "Extra host (optional)", "str", ""),
               Field("auto_speedtest", "Run a speed test automatically", "bool", True),
               Field("speedtest_minutes", "Minutes between speed tests", "int", 60)]
     actions = [("speedtest", "Test speed now")]
