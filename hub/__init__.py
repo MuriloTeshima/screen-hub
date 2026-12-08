@@ -3,4 +3,4 @@
 # Screen Hub: choose what is shown on the smart screen (custom screens like markets / GitHub, in fixed or
 # rotation mode) from a window and a tray icon.
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

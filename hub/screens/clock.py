@@ -112,6 +112,24 @@ def draw_weather_icon(d, cx, cy, s, code, is_day, bg):
                   fill=BOLT)
 
 
+def geocode(session, city: str, cached=None) -> dict:
+    """Coordinates of a city (Open-Meteo geocoding). `cached` is the previous result, reused for the same city."""
+    if cached is not None and cached["query"] == city:
+        return cached
+    r = session.get(GEOCODING_API, params={"name": city, "count": 1, "language": "en"}, timeout=10)
+    r.raise_for_status()
+    results = r.json().get("results")
+    if not results:
+        raise LookupError(f"City not found: {city}")
+    res = results[0]
+    return {"query": city, "name": res["name"], "lat": res["latitude"], "lon": res["longitude"],
+            "region": res.get("admin1", "")}
+
+
+# City of the clock screen, used by the other weather screens when they have none of their own
+shared = {"city": "São Paulo"}
+
+
 class ClockScreen(Screen):
     id = "clock"
     name = "Clock + weather"
@@ -124,6 +142,10 @@ class ClockScreen(Screen):
         self.session = requests.Session()
         self.place = None  # (city name -> geocoding result) cache
 
+    def configure(self, settings):
+        super().configure(settings)
+        shared["city"] = str(self.settings["city"]).strip()
+
     def on_settings_changed(self, old):
         self.place = None
         self.data = None
@@ -132,15 +154,7 @@ class ClockScreen(Screen):
         city = str(self.settings["city"]).strip()
         if not city:
             raise LookupError("Set the city in the Clock + weather page")
-        if self.place is None or self.place["query"] != city:
-            r = self.session.get(GEOCODING_API, params={"name": city, "count": 1, "language": "en"}, timeout=10)
-            r.raise_for_status()
-            results = r.json().get("results")
-            if not results:
-                raise LookupError(f"City not found: {city}")
-            res = results[0]
-            self.place = {"query": city, "name": res["name"], "lat": res["latitude"], "lon": res["longitude"],
-                          "region": res.get("admin1", "")}
+        self.place = geocode(self.session, city, self.place)
         return self.place
 
     def fetch(self):
