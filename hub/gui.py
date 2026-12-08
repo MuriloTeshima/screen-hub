@@ -1,0 +1,381 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Screen Hub window (tkinter + Sun Valley theme) and tray icon (pystray).
+# The tray icon runs in its own thread: its actions are sent to the window through a queue.
+
+import platform
+import queue
+import tkinter as tk
+from tkinter import ttk
+
+from PIL import Image, ImageTk
+from serial.tools.list_ports import comports
+
+from hub import config as hub_config
+from hub.config import MAIN_DIRECTORY
+from hub.engine import Engine, REVISIONS
+from library.log import logger
+
+try:
+    import sv_ttk
+    import darkdetect
+except ImportError:
+    sv_ttk = darkdetect = None
+
+try:
+    import pystray
+except Exception:
+    pystray = None
+
+ICON_PATH = MAIN_DIRECTORY / "res/icons/app/64.png"
+PREVIEW_MAX = (400, 300)
+ORIENTATIONS = {"landscape": "Paisagem", "portrait": "Retrato"}
+
+
+class HubWindow:
+    def __init__(self, engine: Engine, start_hidden: bool = False):
+        self.engine = engine
+        self.screens = engine.screens
+        self.actions = queue.Queue()  # actions coming from the tray icon thread
+        self.preview_src = None
+        self.preview_photo = None
+        self.field_vars = {}  # {screen id: {field key: (Field, tk variable)}}
+        self.screen_status = {}  # {screen id: StringVar} status line in each screen tab
+
+        self.root = tk.Tk()
+        self.root.title("Screen Hub")
+        self.root.resizable(False, False)
+        try:
+            self.root.iconphoto(True, tk.PhotoImage(file=str(ICON_PATH)))
+        except tk.TclError:
+            pass
+        if sv_ttk:
+            dark = bool(darkdetect.isDark())
+            sv_ttk.use_dark_theme() if dark else sv_ttk.use_light_theme()
+            self._titlebar(dark)
+
+        self._build()
+        self._load_vars(engine.get_config())
+
+        self.tray = self._create_tray()
+        self.root.protocol("WM_DELETE_WINDOW", self.hide if self.tray else self.quit)
+        if start_hidden and self.tray:
+            self.root.withdraw()
+        self.root.after(200, self._tick)
+
+    # ------------------------------------------------------------ layout
+    def _build(self):
+        main = ttk.Frame(self.root, padding=12)
+        main.grid(sticky="nsew")
+
+        # Left: live preview + status
+        left = ttk.Frame(main)
+        left.grid(row=0, column=0, sticky="n", padx=(0, 16))
+        ttk.Label(left, text="Prévia da tela", font=("Segoe UI", 11, "bold")).grid(sticky="w", pady=(0, 6))
+        self.preview_label = ttk.Label(left)
+        self.preview_label.grid(sticky="w")
+        self.status_var = tk.StringVar()
+        ttk.Label(left, textvariable=self.status_var, wraplength=PREVIEW_MAX[0]).grid(sticky="w", pady=(8, 0))
+        ttk.Button(left, text="Próxima tela ▶", command=self.engine.next_screen).grid(sticky="w", pady=(8, 0))
+
+        # Right: settings in tabs
+        right = ttk.Frame(main)
+        right.grid(row=0, column=1, sticky="n")
+        self.notebook = ttk.Notebook(right)
+        self.notebook.grid(sticky="ew")
+        self._build_show_tab()
+        self._build_display_tab()
+        for sid, screen in self.screens.items():
+            if screen.fields or screen.actions:
+                self._build_screen_tab(sid, screen)
+
+        buttons = ttk.Frame(right)
+        buttons.grid(sticky="e", pady=(12, 0))
+        self.saved_var = tk.StringVar()
+        ttk.Label(buttons, textvariable=self.saved_var).grid(row=0, column=0, padx=8)
+        ttk.Button(buttons, text="Aplicar", style="Accent.TButton", command=self.apply).grid(row=0, column=1)
+
+    def _build_show_tab(self):
+        tab = ttk.Frame(self.notebook, padding=10)
+        self.notebook.add(tab, text="Exibição")
+
+        mode_box = ttk.LabelFrame(tab, text="O que mostrar", padding=10)
+        mode_box.grid(sticky="ew")
+        self.mode_var = tk.StringVar()
+        self.fixed_var = tk.StringVar()
+        # Changes in this tab are applied immediately (no need to click "Aplicar")
+        ttk.Radiobutton(mode_box, text="Uma tela fixa:", variable=self.mode_var, value="fixed",
+                        command=self.apply).grid(row=0, column=0, sticky="w")
+        fixed = ttk.Combobox(mode_box, textvariable=self.fixed_var, state="readonly", width=18,
+                             values=[s.name for s in self.screens.values()])
+        fixed.grid(row=0, column=1, sticky="w", padx=6)
+        fixed.bind("<<ComboboxSelected>>", lambda e: (self.mode_var.set("fixed"), self.apply()))
+        ttk.Radiobutton(mode_box, text="Rotação entre as telas marcadas abaixo", variable=self.mode_var,
+                        value="rotate", command=self.apply).grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+        self.rot_box = ttk.LabelFrame(tab, text="Rotação", padding=10)
+        self.rot_box.grid(sticky="ew", pady=(10, 0))
+        self.rot_rows = []  # [(screen_id, BooleanVar, IntVar)]
+
+    def _build_display_tab(self):
+        disp = ttk.Frame(self.notebook, padding=10)
+        self.notebook.add(disp, text="Display")
+        self.rev_var, self.port_var = tk.StringVar(), tk.StringVar()
+        self.orient_var, self.bright_var = tk.StringVar(), tk.IntVar()
+        self.width_var, self.height_var = tk.IntVar(), tk.IntVar()
+        ttk.Label(disp, text="Revisão").grid(row=0, column=0, sticky="w")
+        ttk.Combobox(disp, textvariable=self.rev_var, values=REVISIONS, state="readonly", width=10).grid(
+            row=0, column=1, sticky="w", padx=6, pady=4)
+        ttk.Label(disp, text="Porta").grid(row=1, column=0, sticky="w")
+        self.port_combo = ttk.Combobox(disp, textvariable=self.port_var, width=10, postcommand=self._refresh_ports)
+        self.port_combo.grid(row=1, column=1, sticky="w", padx=6, pady=4)
+        ttk.Label(disp, text="Orientação").grid(row=2, column=0, sticky="w")
+        ttk.Combobox(disp, textvariable=self.orient_var, values=list(ORIENTATIONS.values()), state="readonly",
+                     width=10).grid(row=2, column=1, sticky="w", padx=6, pady=4)
+        ttk.Label(disp, text="Tamanho (retrato)").grid(row=3, column=0, sticky="w")
+        size = ttk.Frame(disp)
+        size.grid(row=3, column=1, sticky="w", padx=6, pady=4)
+        ttk.Spinbox(size, from_=80, to=2000, textvariable=self.width_var, width=5).grid(row=0, column=0)
+        ttk.Label(size, text="×").grid(row=0, column=1, padx=4)
+        ttk.Spinbox(size, from_=80, to=2000, textvariable=self.height_var, width=5).grid(row=0, column=2)
+        ttk.Label(disp, text="Brilho").grid(row=4, column=0, sticky="w")
+        bright = ttk.Frame(disp)
+        bright.grid(row=4, column=1, sticky="w", padx=6, pady=4)
+        ttk.Scale(bright, from_=0, to=100, variable=self.bright_var, length=200,
+                  command=lambda v: self.bright_var.set(int(float(v)))).grid(row=0, column=0)
+        ttk.Label(bright, textvariable=self.bright_var, width=4).grid(row=0, column=1, padx=6)
+        self.bright_warn = ttk.Label(disp, text="", foreground="#e0a030")
+        self.bright_warn.grid(row=5, column=0, columnspan=2, sticky="w")
+        self.bright_var.trace_add("write", lambda *a: self._update_warning())
+        self.rev_var.trace_add("write", lambda *a: self._update_warning())
+
+    def _build_screen_tab(self, sid, screen):
+        tab = ttk.Frame(self.notebook, padding=10)
+        self.notebook.add(tab, text=screen.name)
+        row = 0
+        self.field_vars[sid] = {}
+        for field in screen.fields:
+            if field.kind == "bool":
+                var = tk.BooleanVar()
+                ttk.Checkbutton(tab, text=field.label, variable=var).grid(row=row, column=0, columnspan=2,
+                                                                         sticky="w", pady=4)
+            else:
+                ttk.Label(tab, text=field.label).grid(row=row, column=0, sticky="w", pady=4)
+                if field.kind == "int":
+                    var = tk.IntVar()
+                    ttk.Spinbox(tab, from_=1, to=999, textvariable=var, width=6).grid(row=row, column=1, sticky="w",
+                                                                                      padx=6)
+                else:
+                    var = tk.StringVar()
+                    ttk.Entry(tab, textvariable=var, width=36).grid(row=row, column=1, sticky="w", padx=6)
+            self.field_vars[sid][field.key] = (field, var)
+            row += 1
+
+        if screen.actions:
+            bar = ttk.Frame(tab)
+            bar.grid(row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
+            for i, (aid, label) in enumerate(screen.actions):
+                ttk.Button(bar, text=label, command=lambda a=aid: self.engine.run_action(sid, a)).grid(
+                    row=0, column=i, padx=(0, 6))
+            row += 1
+
+        status = tk.StringVar()
+        self.screen_status[sid] = status
+        ttk.Label(tab, textvariable=status, foreground="#5fb3ff", wraplength=480).grid(
+            row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        row += 1
+        if screen.help_text:
+            ttk.Label(tab, text=screen.help_text, wraplength=480, justify="left").grid(
+                row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
+    def _rebuild_rotation(self, rotation):
+        for child in self.rot_box.winfo_children():
+            child.destroy()
+        self.rot_rows = []
+        for i, entry in enumerate(rotation):
+            sid = entry["screen"]
+            enabled, seconds = tk.BooleanVar(value=entry["enabled"]), tk.IntVar(value=entry["seconds"])
+            ttk.Checkbutton(self.rot_box, text=self.screens[sid].name, variable=enabled, command=self.apply).grid(
+                row=i, column=0, sticky="w")
+            ttk.Spinbox(self.rot_box, from_=5, to=3600, increment=5, textvariable=seconds, width=6).grid(
+                row=i, column=1, padx=6, pady=2)
+            ttk.Label(self.rot_box, text="segundos").grid(row=i, column=2, sticky="w")
+            ttk.Button(self.rot_box, text="↑", width=2, command=lambda k=i: self._move(k, -1)).grid(
+                row=i, column=3, padx=(8, 2))
+            ttk.Button(self.rot_box, text="↓", width=2, command=lambda k=i: self._move(k, 1)).grid(row=i, column=4)
+            self.rot_rows.append((sid, enabled, seconds))
+
+    def _move(self, index, delta):
+        rotation = self._read_rotation()
+        j = index + delta
+        if 0 <= j < len(rotation):
+            rotation[index], rotation[j] = rotation[j], rotation[index]
+            self._rebuild_rotation(rotation)
+            self.apply()
+
+    def _refresh_ports(self):
+        self.port_combo["values"] = ["AUTO"] + sorted(p.device for p in comports())
+
+    def _update_warning(self):
+        try:
+            high = self.rev_var.get() == "A" and self.bright_var.get() > 50
+        except tk.TclError:
+            high = False
+        self.bright_warn.configure(text="⚠ Revisão A esquenta com brilho acima de 50%" if high else "")
+
+    def _titlebar(self, dark):
+        if platform.system() != "Windows":
+            return
+        try:
+            import pywinstyles
+            pywinstyles.change_header_color(self.root, "#1c1c1c" if dark else "#fafafa")
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------ config <-> widgets
+    def _load_vars(self, cfg):
+        self.mode_var.set(cfg["mode"])
+        self.fixed_var.set(self.screens[cfg["fixed_screen"]].name)
+        self._rebuild_rotation(cfg["rotation"])
+        d = cfg["display"]
+        self.rev_var.set(d["revision"])
+        self.port_var.set(d["com_port"])
+        self.orient_var.set(ORIENTATIONS.get(d["orientation"], "Paisagem"))
+        self.bright_var.set(int(d["brightness"]))
+        self.width_var.set(int(d["width"]))
+        self.height_var.set(int(d["height"]))
+        for sid, fields in self.field_vars.items():
+            settings = cfg["screens"].get(sid, {})
+            for key, (field, var) in fields.items():
+                var.set(settings.get(key, field.default))
+
+    def _read_rotation(self):
+        rotation = []
+        for sid, enabled, seconds in self.rot_rows:
+            try:
+                sec = max(5, int(seconds.get()))
+            except (tk.TclError, ValueError):
+                sec = hub_config.DEFAULT_ROTATION_S
+            rotation.append({"screen": sid, "enabled": bool(enabled.get()), "seconds": sec})
+        return rotation
+
+    def _read_vars(self):
+        cfg = self.engine.get_config()
+        cfg["mode"] = self.mode_var.get()
+        cfg["fixed_screen"] = next(sid for sid, s in self.screens.items() if s.name == self.fixed_var.get())
+        cfg["rotation"] = self._read_rotation()
+        orientation = next(k for k, v in ORIENTATIONS.items() if v == self.orient_var.get())
+        try:
+            w, h = int(self.width_var.get()), int(self.height_var.get())
+        except (tk.TclError, ValueError):
+            w, h = cfg["display"]["width"], cfg["display"]["height"]
+        cfg["display"] = {"revision": self.rev_var.get(), "com_port": self.port_var.get().strip() or "AUTO",
+                          "width": min(w, h), "height": max(w, h),  # stored for portrait orientation
+                          "brightness": int(self.bright_var.get()), "orientation": orientation}
+        for sid, fields in self.field_vars.items():
+            settings = cfg["screens"].setdefault(sid, {})
+            for key, (field, var) in fields.items():
+                try:
+                    value = var.get()
+                except tk.TclError:  # e.g. invalid number typed
+                    value = settings.get(key, field.default)
+                settings[key] = value.strip() if isinstance(value, str) else value
+        return cfg
+
+    def apply(self):
+        self._set_config(self._read_vars())
+        self.saved_var.set("Salvo ✓")
+        self.root.after(2500, lambda: self.saved_var.set(""))
+
+    def _set_config(self, cfg):
+        self.engine.apply(cfg)
+        try:
+            hub_config.save(cfg)
+        except OSError as e:
+            logger.error(f"Cannot save {hub_config.HUB_CONFIG_FILE}: {e}")
+        if self.tray:
+            self.tray.update_menu()
+
+    # ------------------------------------------------------------ periodic refresh
+    def _tick(self):
+        while not self.actions.empty():
+            self.actions.get()()
+        img = self.engine.preview
+        if img is not None and img is not self.preview_src:
+            self.preview_src = img
+            thumb = img.copy()
+            thumb.thumbnail(PREVIEW_MAX, Image.LANCZOS)
+            self.preview_photo = ImageTk.PhotoImage(thumb)
+            self.preview_label.configure(image=self.preview_photo)
+        self.status_var.set(self.engine.status_text())
+        for sid, var in self.screen_status.items():
+            var.set(self.screens[sid].status_line())
+        self.root.after(300, self._tick)
+
+    # ------------------------------------------------------------ tray icon
+    def _create_tray(self):
+        if pystray is None:
+            return None
+
+        def run(fn):  # tray callbacks run in the tray thread: forward them to the Tk thread
+            return lambda icon, item: self.actions.put(fn)
+
+        def set_mode(mode, screen=None):
+            cfg = self.engine.get_config()
+            cfg["mode"] = mode
+            if screen:
+                cfg["fixed_screen"] = screen
+            self._set_config(cfg)
+            self._load_vars(cfg)
+
+        def is_fixed(sid):
+            return lambda item: (lambda c: c["mode"] == "fixed" and c["fixed_screen"] == sid)(
+                self.engine.get_config())
+
+        def is_mode(mode):
+            return lambda item: self.engine.get_config()["mode"] == mode
+
+        items = [pystray.MenuItem("Abrir Screen Hub", run(self.show), default=True), pystray.Menu.SEPARATOR]
+        for sid, screen in self.screens.items():
+            items.append(pystray.MenuItem(screen.name, run(lambda s=sid: set_mode("fixed", s)),
+                                          checked=is_fixed(sid), radio=True))
+        items += [pystray.MenuItem("Rotação automática", run(lambda: set_mode("rotate")),
+                                   checked=is_mode("rotate"), radio=True),
+                  pystray.Menu.SEPARATOR]
+        for sid, screen in self.screens.items():
+            if screen.actions:
+                sub = [pystray.MenuItem(label, run(lambda s=sid, a=aid: self.engine.run_action(s, a)))
+                       for aid, label in screen.actions]
+                items.append(pystray.MenuItem(screen.name, pystray.Menu(*sub)))
+        items += [pystray.Menu.SEPARATOR,
+                  pystray.MenuItem("Próxima tela", run(self.engine.next_screen)),
+                  pystray.MenuItem("Sair", run(self.quit))]
+        try:
+            icon = pystray.Icon("screen-hub", Image.open(ICON_PATH), "Screen Hub", menu=pystray.Menu(*items))
+            if platform.system() == "Darwin":
+                return None  # pystray needs the main thread on macOS, which Tk already uses
+            icon.run_detached()
+            return icon
+        except Exception as e:
+            logger.warning(f"Tray icon not available: {e}")
+            return None
+
+    # ------------------------------------------------------------ window actions
+    def show(self):
+        self.root.deiconify()
+        self.root.lift()
+        self.root.focus_force()
+
+    def hide(self):
+        self.root.withdraw()
+
+    def quit(self):
+        self.root.withdraw()
+        if self.tray:
+            self.tray.visible = False
+            self.tray.stop()
+        self.engine.stop()
+        self.root.destroy()
+
+    def run(self):
+        self.root.mainloop()

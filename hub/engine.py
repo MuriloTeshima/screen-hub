@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Screen Hub engine: the only owner of the display (serial port).
+# - one background thread per screen fetches its data while the screen is in use
+# - one display thread picks the screen to show (fixed / rotation), renders it and sends it to the display
+
+import copy
+import threading
+import time
+
+import serial
+from PIL import Image
+
+from hub.screens import SCREENS
+from library.lcd.lcd_comm import Orientation
+from library.lcd.lcd_comm_rev_a import LcdCommRevA
+from library.lcd.lcd_comm_rev_b import LcdCommRevB
+from library.lcd.lcd_comm_rev_c import LcdCommRevC
+from library.lcd.lcd_comm_rev_d import LcdCommRevD
+from library.lcd.lcd_comm_turing_usb import LcdCommTuringUSB
+from library.lcd.lcd_comm_weact_a import LcdCommWeActA
+from library.lcd.lcd_comm_weact_b import LcdCommWeActB
+from library.lcd.lcd_simulated import LcdSimulated
+from library.log import logger
+
+LCD_CLASSES = {"A": LcdCommRevA, "B": LcdCommRevB, "C": LcdCommRevC, "D": LcdCommRevD,
+               "TUR_USB": LcdCommTuringUSB, "WEACT_A": LcdCommWeActA, "WEACT_B": LcdCommWeActB,
+               "SIMU": LcdSimulated}
+REVISIONS = list(LCD_CLASSES.keys())
+
+LCD_RETRY_S = 5  # Delay between two attempts to open the display
+
+
+class LcdError(Exception):
+    pass
+
+
+def frame_size(display: dict):
+    w, h = int(display["width"]), int(display["height"])
+    return (w, h) if display["orientation"] == "portrait" else (h, w)
+
+
+def open_lcd(display: dict):
+    rev = display["revision"]
+    cls = LCD_CLASSES.get(rev)
+    if cls is None:
+        raise LcdError(f"Revisão desconhecida: {rev}")
+    port = display["com_port"]
+
+    # The library exits the whole program when the port cannot be opened: check it first
+    if rev not in ("SIMU", "TUR_USB"):
+        real_port = cls.auto_detect_com_port() if port == "AUTO" else port
+        if not real_port:
+            raise LcdError("Tela não encontrada (verifique o cabo ou escolha a porta)")
+        try:
+            serial.Serial(real_port, 115200, timeout=1, rtscts=True).close()
+        except Exception:
+            raise LcdError(f"Não foi possível abrir {real_port} (em uso por outro programa?)")
+
+    try:
+        if rev == "SIMU":
+            lcd = cls(display_width=int(display["width"]), display_height=int(display["height"]))
+        else:
+            lcd = cls(com_port=port, display_width=int(display["width"]), display_height=int(display["height"]))
+        lcd.Reset()
+        lcd.InitializeComm()
+        lcd.SetBrightness(level=int(display["brightness"]))
+        lcd.SetOrientation(
+            orientation=Orientation.PORTRAIT if display["orientation"] == "portrait" else Orientation.LANDSCAPE)
+    except BaseException as e:  # the library may raise SystemExit
+        raise LcdError(f"Erro ao iniciar a tela: {e}")
+    return lcd
+
+
+class Engine:
+    def __init__(self, cfg: dict):
+        self.cfg = copy.deepcopy(cfg)
+        self.screens = {cls.id: cls() for cls in SCREENS}
+        for sid, screen in self.screens.items():
+            screen.configure(self.cfg["screens"].get(sid, {}))
+        self.lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self.wake = threading.Event()  # wakes the display thread
+        self.screen_wake = {sid: threading.Event() for sid in self.screens}  # wakes a fetch thread
+
+        self.lcd = None
+        self.lcd_error = None
+        self.next_lcd_try = 0.0
+        self.reopen = False
+        self.led = None
+
+        self.current = None  # screen currently displayed
+        self.shown_version = None
+        self.shown_key = None
+        self.force_redraw = True
+        self.switch_at = None  # rotation: time of the next switch (None = restart timer)
+        self.preview = None  # last rendered image (shown in the window)
+        self.display_thread = None
+
+    # ------------------------------------------------------------ public API (thread-safe)
+    def start(self):
+        for sid in self.screens:
+            threading.Thread(target=self._fetch_loop, args=(sid,), daemon=True, name=f"fetch-{sid}").start()
+        self.display_thread = threading.Thread(target=self._display_loop, daemon=True, name="display")
+        self.display_thread.start()
+
+    def get_config(self) -> dict:
+        with self.lock:
+            return copy.deepcopy(self.cfg)
+
+    def apply(self, cfg: dict):
+        with self.lock:
+            if cfg["display"] != self.cfg["display"]:
+                self.reopen = True
+            self.cfg = copy.deepcopy(cfg)
+            self.force_redraw = True
+            self.switch_at = None
+        for sid, screen in self.screens.items():
+            screen.configure(cfg["screens"].get(sid, {}))
+        for ev in self.screen_wake.values():
+            ev.set()
+        self.wake.set()
+
+    def run_action(self, sid, action_id):
+        self.screens[sid].run_action(action_id)
+        self.screen_wake[sid].set()
+        self.wake.set()
+
+    def next_screen(self):
+        with self.lock:
+            self.switch_at = 0.0
+        self.wake.set()
+
+    def stop(self):
+        self.stop_event.set()
+        self.wake.set()
+        for ev in self.screen_wake.values():
+            ev.set()
+        if self.display_thread:
+            self.display_thread.join(timeout=15)
+
+    def status_text(self) -> str:
+        cfg = self.get_config()
+        parts = []
+        takeover = self._takeover_id()
+        if takeover:
+            parts.append(f"Mostrando: {self.screens[takeover].name} (em andamento)")
+        elif self.current in self.screens:
+            parts.append(f"Mostrando: {self.screens[self.current].name}")
+            if cfg["mode"] == "rotate" and self.switch_at:
+                parts.append(f"troca em {max(0, int(self.switch_at - time.monotonic()))} s")
+        elif self.current is None:
+            parts.append("Nenhuma tela selecionada")
+        if self.lcd_error:
+            parts.append(f"⚠ {self.lcd_error}")
+        elif self.lcd is None:
+            parts.append("Conectando à tela...")
+        return "  ·  ".join(parts)
+
+    # ------------------------------------------------------------ background threads
+    def _active_ids(self, cfg):
+        if cfg["mode"] == "fixed":
+            return [cfg["fixed_screen"]] if cfg["fixed_screen"] in self.screens else []
+        if cfg["mode"] == "rotate":
+            return [r["screen"] for r in cfg["rotation"] if r["enabled"] and r["screen"] in self.screens]
+        return []
+
+    def _takeover_id(self):
+        return next((sid for sid, s in self.screens.items() if s.takeover()), None)
+
+    def _fetch_loop(self, sid):
+        screen = self.screens[sid]
+        ev = self.screen_wake[sid]
+        while not self.stop_event.is_set():
+            if sid in self._active_ids(self.get_config()) or screen.takeover():
+                screen.update()
+                self.wake.set()
+                ev.wait(screen.refresh_s)
+            else:
+                ev.wait(2)
+            ev.clear()
+
+    def _pick_screen(self, cfg):
+        ids = self._active_ids(cfg)
+        if not ids:
+            return None
+        if cfg["mode"] == "fixed":
+            return ids[0]
+        seconds = {r["screen"]: r["seconds"] for r in cfg["rotation"]}
+        now = time.monotonic()
+        with self.lock:
+            if self.current in ids and self.switch_at is None:  # settings changed: restart timer
+                self.switch_at = now + seconds[self.current]
+                return self.current
+            if self.current not in ids or now >= self.switch_at:
+                idx = (ids.index(self.current) + 1) % len(ids) if self.current in ids else 0
+                self.switch_at = now + seconds[ids[idx]]
+                return ids[idx]
+            return self.current
+
+    def _display_loop(self):
+        while not self.stop_event.is_set():
+            with self.lock:
+                cfg = copy.deepcopy(self.cfg)
+                reopen, self.reopen = self.reopen, False
+                force, self.force_redraw = self.force_redraw, False
+
+            if reopen:
+                self._close_lcd()
+                self.next_lcd_try = 0.0
+            if self.lcd is None and time.monotonic() >= self.next_lcd_try:
+                try:
+                    self.lcd = open_lcd(cfg["display"])
+                    self.lcd_error, self.led, force = None, None, True
+                except LcdError as e:
+                    logger.warning(str(e))
+                    self.lcd_error = str(e)
+                    self.next_lcd_try = time.monotonic() + LCD_RETRY_S
+
+            sid = self._pick_screen(cfg)
+            takeover = self._takeover_id()
+            if takeover:
+                sid = takeover
+                with self.lock:
+                    self.switch_at = None  # rotation restarts after the takeover ends
+            if sid is None:
+                self.current = None
+                self.preview = Image.new("RGB", frame_size(cfg["display"]), (0, 0, 0))
+            else:
+                screen = self.screens[sid]
+                key = screen.frame_key()
+                if force or sid != self.current or screen.version != self.shown_version or key != self.shown_key:
+                    self.current, self.shown_version, self.shown_key = sid, screen.version, key
+                    img = screen.render(*frame_size(cfg["display"]))
+                    self.preview = img
+                    self._send(img, screen.led_color())
+            self._wait(0.5)
+
+        # Exit: turn the display off
+        if self.lcd is not None:
+            try:
+                self.lcd.ScreenOff()
+                self.lcd.SetBackplateLedColor(led_color=(0, 0, 0))
+            except Exception:
+                pass
+        self._close_lcd()
+
+    def _wait(self, timeout):
+        self.wake.wait(timeout)
+        self.wake.clear()
+
+    def _send(self, img, led):
+        if self.lcd is None:
+            return
+        try:
+            self.lcd.DisplayPILImage(img)
+            if led is not None and led != self.led:
+                self.lcd.SetBackplateLedColor(led_color=led)
+                self.led = led
+        except Exception as e:
+            logger.warning(f"Lost connection with the display: {e}")
+            self.lcd_error = "Conexão com a tela perdida"
+            self._close_lcd()
+            self.next_lcd_try = time.monotonic() + LCD_RETRY_S
+            with self.lock:
+                self.force_redraw = True
+
+    def _close_lcd(self):
+        if self.lcd is not None:
+            try:
+                self.lcd.closeSerial()
+            except Exception:
+                pass
+            self.lcd = None
+
