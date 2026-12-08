@@ -7,13 +7,13 @@
 ![Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555)
 
 Custom screens for USB-C smart screens (Turing Smart Screen, XuanFang, Kipye, WeAct): clock and weather,
-calendar, Bitcoin, GitHub, PC monitor, Spotify, now playing and Pomodoro, fixed or in rotation. Controlled from a window with a
+calendar, markets, GitHub, PC monitor, Spotify, now playing and Pomodoro, fixed or in rotation. Controlled from a window with a
 live preview and from a system tray icon.
 
 | | | |
 |:-:|:-:|:-:|
-| ![Clock and weather](docs/screenshots/clock.png) | ![Bitcoin](docs/screenshots/bitcoin.png) | ![GitHub](docs/screenshots/github.png) |
-| Clock + weather | Bitcoin | GitHub |
+| ![Clock and weather](docs/screenshots/clock.png) | ![Markets](docs/screenshots/markets.png) | ![GitHub](docs/screenshots/github.png) |
+| Clock + weather | Markets | GitHub |
 | ![PC monitor](docs/screenshots/pc.png) | ![Spotify](docs/screenshots/spotify.png) | ![Pomodoro](docs/screenshots/pomodoro.png) |
 | PC monitor | Spotify | Pomodoro |
 
@@ -21,7 +21,7 @@ live preview and from a system tray icon.
 
 - Eight ready-made screens, drawn for any resolution and orientation.
 - Fixed mode (one screen) or rotation, with per-screen time and order.
-- Window with a live preview and one settings tab per screen; tray icon for everyday use.
+- Window with a live preview and a side list with one settings page per screen; tray icon for everyday use.
 - The Pomodoro takes over the display while it runs and gives it back when it ends.
 - Partial updates: only the parts of the image that changed are sent, so timers and progress bars stay
   smooth even on slow displays.
@@ -65,12 +65,12 @@ versioned).
 
 - Closing the window with X only hides it; to exit, use **Quit** in the tray icon menu.
 - Only one Screen Hub runs at a time: starting it again brings the running window to the front.
-- Changes in the **Screens** tab apply immediately; the other tabs use the **Apply** button.
+- Changes in the **Screens** page apply immediately; the other pages use the **Apply** button.
 - If the image shows glitches on your display, turn off **Send only the parts of the image that changed**
-  in the Display tab.
-- The **About** tab shows the version and lets you turn off the daily check for a new version. The check
+  in the Display page.
+- The **About** page shows the version and lets you turn off the daily check for a new version. The check
   only asks GitHub for the latest release; nothing is downloaded or installed automatically.
-- Without a display connected, choose the **SIMU** revision in the Display tab: the window preview keeps
+- Without a display connected, choose the **SIMU** revision in the Display page: the window preview keeps
   working.
 - Set the `SCREEN_HUB_DATA_DIR` environment variable to keep settings, login and log in another folder.
 
@@ -78,12 +78,12 @@ versioned).
 
 | Screen          | Data source                    | Refresh                      | Requirements |
 |-----------------|--------------------------------|------------------------------|--------------|
-| Clock + weather | Open-Meteo (no key)            | 15 min (clock every minute)  | City in the screen's tab |
-| Calendar        | iCal (.ics) address            | 5 min (countdown every minute) | Calendar address in the screen's tab (Google: *Secret address in iCal format*; Outlook and iCloud also work) |
-| Bitcoin         | Binance public API             | 5 s                          | — |
+| Clock + weather | Open-Meteo (no key)            | 15 min (clock every minute)  | City in the screen's page |
+| Calendar        | iCal (.ics) address            | 5 min (countdown every minute) | Calendar address in the screen's page (Google: *Secret address in iCal format*; Outlook and iCloud also work) |
+| Markets         | Binance (crypto) + Yahoo Finance (stocks, currencies, indexes) | 5 s crypto, 60 s the rest | Up to 6 markets picked in the screen's page: presets or any Yahoo Finance symbol (default `BTC-USD`) |
 | GitHub          | GitHub API (GraphQL + REST)    | 60 s                         | `GITHUB_TOKEN` variable (classic token, scopes `notifications` and `repo` for private repos) |
 | PC monitor      | psutil + `nvidia-smi`          | 2 s                          | GPU: NVIDIA only for now |
-| Spotify         | Spotify Web API                | 3 s                          | App at developer.spotify.com with redirect `http://127.0.0.1:8888/callback` + Client ID in the screen's tab |
+| Spotify         | Spotify Web API                | 3 s                          | App at developer.spotify.com with redirect `http://127.0.0.1:8888/callback` + Client ID in the screen's page |
 | Now playing     | System media session           | 2 s                          | Windows: nothing to set up (any player or browser). Linux: `playerctl`. Not available on macOS |
 | Pomodoro        | local                          | 1 s                          | — (takes over the display while running, if enabled) |
 
@@ -131,8 +131,9 @@ docs/screenshots/    screen captures used in this README
    - `render(width, height)`: draws `self.data` into a PIL image of the requested size
    - optional: `led_color()`, `describe_error()`, `frame_key()` (redraw without new data, e.g. a clock),
      `takeover()` (take over the display, e.g. a running timer)
-   - settings: `fields = [Field(...)]` become fields in a tab of the window (saved in `hub-config.yaml`)
-   - actions: `actions = [(id, label)]` become buttons in the tab and a tray submenu (`run_action()`)
+   - settings: `fields = [Field(...)]` become fields in a page of the window (saved in `hub-config.yaml`);
+     kinds: `str`, `int`, `bool` and `choice` (a selector, optionally with a custom value)
+   - actions: `actions = [(id, label)]` become buttons in the page and a tray submenu (`run_action()`)
 2. Add the class to the `SCREENS` list in `hub/screens/__init__.py`.
 
 ## Contributing

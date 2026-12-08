@@ -18,7 +18,7 @@ labels: bug
 - Screen Hub version (installer / portable / from source):
 - Python version (when running from source):
 - Display revision (A, B, C, D, TUR_USB, WEACT, SIMU):
-- Screen affected (Clock, Bitcoin, GitHub, PC, Spotify, Pomodoro):
+- Screen affected (Clock, Calendar, Markets, GitHub, PC, Spotify, Now playing, Pomodoro):
 
 ## Log
 

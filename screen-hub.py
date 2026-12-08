@@ -18,7 +18,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Screen Hub: choose what the smart screen shows (clock, Bitcoin, GitHub, PC monitor, Spotify, Pomodoro...,
+# Screen Hub: choose what the smart screen shows (clock, markets, GitHub, PC monitor, Spotify, Pomodoro...,
 # fixed or in rotation) from a window and a tray icon. Settings are saved in hub-config.yaml.
 #
 # Usage: python screen-hub.py [--tray]   (--tray: start hidden in the tray icon)

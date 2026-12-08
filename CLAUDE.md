@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Screen Hub: Python app that shows custom screens (clock + weather, Bitcoin, GitHub, PC monitor, Spotify,
+Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, Spotify, now playing,
 Pomodoro) on a USB-C smart screen, fixed or in rotation, controlled from a tkinter window and a tray icon.
 See `README.md` for usage and the list of screens.
 
@@ -21,12 +21,13 @@ See `README.md` for usage and the list of screens.
   applied or when `display.partial_updates` is off.
 - `hub/instance.py`: single instance through a loopback TCP port (47821). A second start asks the
   running one to show its window and exits. Tests that start the app twice will hit this.
-- `hub/gui.py`: window (Screens and Display tabs, plus one tab per screen with `fields`/`actions`) and tray
+- `hub/gui.py`: window (navigation list beside the settings: General pages Screens / Display / About, then one page
+  per screen built from its `fields`/`actions`; never horizontal tabs, the window width must stay fixed) and tray
   icon (pystray, in another thread: callbacks go to the `self.actions` queue, processed in the Tk `_tick`).
 - `hub/update.py`: `UpdateChecker` thread asks the GitHub API for the latest release once a day
-  (`check_updates` in the config, About tab) and exposes `available` / `url` / `status`, which the window
+  (`check_updates` in the config, About page) and exposes `available` / `url` / `status`, which the window
   polls in `_tick`. It never downloads anything.
-- `hub/config.py`: `hub-config.yaml` (`fixed` / `rotate` modes, rotation, display, `screens.<id>` with each
+- `hub/config.py`: `hub-config.yaml` (`RENAMED_SCREENS` migrates the ids of renamed screens; `fixed` / `rotate` modes, rotation, display, `screens.<id>` with each
   screen's settings).
 - `hub/screens/`: one screen per file, subclass of `Screen` (`base.py`), registered in `SCREENS`
   (`hub/screens/__init__.py`). `nowplaying.py` is the shared layout of the Spotify and system media

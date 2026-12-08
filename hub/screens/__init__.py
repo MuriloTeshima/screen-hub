@@ -3,14 +3,14 @@
 # Registry of the screens available in the Screen Hub. To add a screen: create a module with a Screen
 # subclass and add it to this list (the order here is the default rotation order).
 
-from hub.screens.bitcoin import BitcoinScreen
 from hub.screens.calendar import CalendarScreen
 from hub.screens.clock import ClockScreen
 from hub.screens.github import GitHubScreen
+from hub.screens.markets import MarketsScreen
 from hub.screens.media import MediaScreen
 from hub.screens.pc import PcScreen
 from hub.screens.pomodoro import PomodoroScreen
 from hub.screens.spotify import SpotifyScreen
 
-SCREENS = [ClockScreen, CalendarScreen, BitcoinScreen, GitHubScreen, PcScreen, SpotifyScreen, MediaScreen,
+SCREENS = [ClockScreen, CalendarScreen, MarketsScreen, GitHubScreen, PcScreen, SpotifyScreen, MediaScreen,
            PomodoroScreen]

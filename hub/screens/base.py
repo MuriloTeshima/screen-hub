@@ -43,11 +43,13 @@ def fit_font(draw: ImageDraw.ImageDraw, text: str, path: str, max_size: int, max
 
 @dataclass
 class Field:
-    """A user setting of a screen, edited in the screen's tab of the window."""
+    """A user setting of a screen, edited in the screen's page of the window."""
     key: str
     label: str
-    kind: str = "str"  # str / int / bool
+    kind: str = "str"  # str / int / bool / choice
     default: Any = ""
+    choices: Optional[List[Tuple[str, str]]] = None  # choice: (value, label shown in the list)
+    custom: bool = False  # choice: the user may also type a value that is not in the list
 
 
 class Screen:
@@ -57,7 +59,7 @@ class Screen:
     rotation_default = True  # enabled in the rotation when first added
     fields: List[Field] = []  # user settings (tab in the window)
     actions: List[Tuple[str, str]] = []  # (action id, label): buttons in the window + tray submenu
-    help_text = ""  # help shown in the screen's tab
+    help_text = ""  # help shown in the screen's page
 
     def __init__(self):
         self.data = None  # last data successfully fetched
@@ -96,7 +98,7 @@ class Screen:
         pass
 
     def status_line(self) -> str:
-        """Short status shown in the screen's tab of the window."""
+        """Short status shown in the screen's page of the window."""
         return ""
 
     def on_settings_changed(self, old: dict):

@@ -112,7 +112,7 @@ class CalendarScreen(Screen):
     def fetch(self):
         urls = split_urls(self.settings["ics_url"])
         if not urls:
-            raise CalendarError("Set the calendar address in the Calendar tab")
+            raise CalendarError("Set the calendar address in the Calendar page")
         now = datetime.now()
         start = datetime.combine(now.date(), dtime.min)
         events = []

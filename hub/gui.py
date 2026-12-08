@@ -5,6 +5,7 @@
 
 import platform
 import queue
+import re
 import tkinter as tk
 import webbrowser
 from tkinter import ttk
@@ -31,7 +32,29 @@ except Exception:
 
 ICON_PATH = MAIN_DIRECTORY / "res/icons/app/64.png"
 PREVIEW_MAX = (400, 300)
+NAV_WIDTH = 150  # navigation list (px)
+NAV_ROWS = 14  # entries visible without scrolling
 ORIENTATIONS = {"landscape": "Landscape", "portrait": "Portrait"}
+
+
+CUSTOM_CHOICE = "Custom (type it)"
+
+
+def choice_label(field, value) -> str:
+    """Text shown in the selector for a stored value."""
+    return next((label for v, label in field.choices if v == value), str(value))
+
+
+def choice_value(field, text: str):
+    """Stored value for the text of a selector: a listed label, or what the user typed (custom)."""
+    text = text.strip()
+    for value, label in field.choices:
+        if text == label:
+            return value
+    if not field.custom or text == CUSTOM_CHOICE:
+        return field.default
+    typed = re.search(r"\(([^()]+)\)\s*$", text)  # "Some name (VALUE)" typed by hand
+    return (typed.group(1) if typed else text).strip()
 
 
 class HubWindow:
@@ -44,7 +67,7 @@ class HubWindow:
         self.preview_src = None
         self.preview_photo = None
         self.field_vars = {}  # {screen id: {field key: (Field, tk variable)}}
-        self.screen_status = {}  # {screen id: StringVar} status line in each screen tab
+        self.screen_status = {}  # {screen id: StringVar} status line in each screen page
 
         self.root = tk.Tk()
         self.root.title("Screen Hub")
@@ -89,17 +112,39 @@ class HubWindow:
         ttk.Button(self.update_bar, text="Download", command=self.open_download).grid(row=0, column=1, padx=8)
         self.update_bar.grid_remove()
 
-        # Right: settings in tabs
+        # Middle: navigation list (a vertical list keeps the window width fixed as screens are added)
+        nav_box = ttk.Frame(main)
+        nav_box.grid(row=0, column=1, sticky="ns", padx=(0, 4))
+        nav_box.rowconfigure(0, weight=1)
+        # Flat list: drop the expand arrow the theme draws in front of every row
+        ttk.Style().layout("Nav.Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": [
+            ("Treeitem.text", {"side": "left", "sticky": ""})]})])
+        self.nav = ttk.Treeview(nav_box, show="tree", selectmode="browse", height=NAV_ROWS, style="Nav.Treeview")
+        self.nav.column("#0", width=NAV_WIDTH, stretch=False)
+        self.nav.tag_configure("group", foreground="#8a94a6", font=("Segoe UI", 8, "bold"))
+        self.nav.grid(row=0, column=0, sticky="ns")
+        self.nav.bind("<<TreeviewSelect>>", self._on_nav)
+
+        # Right: the selected page
         right = ttk.Frame(main)
-        right.grid(row=0, column=1, sticky="n")
-        self.notebook = ttk.Notebook(right)
-        self.notebook.grid(sticky="ew")
+        right.grid(row=0, column=2, sticky="n")
+        self.pages = ttk.Frame(right)
+        self.pages.grid(sticky="nsew")
+        self.page_frames = {}  # {page id: frame}
+        self.current_page = "show"
+
+        self._add_group("GENERAL")
         self._build_show_tab()
         self._build_display_tab()
-        for sid, screen in self.screens.items():
-            if screen.fields or screen.actions:
-                self._build_screen_tab(sid, screen)
         self._build_about_tab()
+        self._add_group("SCREENS")
+        for sid, screen in self.screens.items():
+            self._build_screen_tab(sid, screen)
+        if len(self.nav.get_children()) > NAV_ROWS:  # more entries than fit: let the list scroll
+            scroll = ttk.Scrollbar(nav_box, orient="vertical", command=self.nav.yview)
+            scroll.grid(row=0, column=1, sticky="ns")
+            self.nav.configure(yscrollcommand=scroll.set)
+        self.select_page(self.current_page)
 
         buttons = ttk.Frame(right)
         buttons.grid(sticky="e", pady=(12, 0))
@@ -107,15 +152,45 @@ class HubWindow:
         ttk.Label(buttons, textvariable=self.saved_var).grid(row=0, column=0, padx=8)
         ttk.Button(buttons, text="Apply", style="Accent.TButton", command=self.apply).grid(row=0, column=1)
 
+    # ------------------------------------------------------------ navigation
+    def _add_group(self, title):
+        self.nav.insert("", "end", iid=f"group:{title}", text=title, tags=("group",))
+
+    def _add_page(self, page_id, title) -> ttk.Frame:
+        """New entry in the navigation list; returns the frame to fill with the page content."""
+        self.nav.insert("", "end", iid=page_id, text=f"  {title}")
+        page = ttk.Frame(self.pages, padding=(12, 0, 4, 4))
+        page.grid(row=0, column=0, sticky="nsew")  # all pages share one cell: the selected one is raised
+        ttk.Label(page, text=title, font=("Segoe UI", 13, "bold")).grid(sticky="w", pady=(0, 10))
+        body = ttk.Frame(page)
+        body.grid(sticky="nsew")
+        self.page_frames[page_id] = page
+        return body
+
+    def select_page(self, page_id):
+        self.current_page = page_id
+        self.page_frames[page_id].tkraise()
+        if self.nav.selection() != (page_id,):
+            self.nav.selection_set(page_id)
+        self.nav.see(page_id)
+
+    def _on_nav(self, event=None):
+        selected = self.nav.selection()
+        if selected and selected[0] in self.page_frames:
+            if selected[0] != self.current_page:
+                self.select_page(selected[0])
+        else:  # group titles cannot be selected
+            self.nav.selection_set(self.current_page)
+
+    # ------------------------------------------------------------ pages
     def _build_show_tab(self):
-        tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="Screens")
+        tab = self._add_page("show", "Screens")
 
         mode_box = ttk.LabelFrame(tab, text="What to show", padding=10)
         mode_box.grid(sticky="ew")
         self.mode_var = tk.StringVar()
         self.fixed_var = tk.StringVar()
-        # Changes in this tab are applied immediately (no need to click "Apply")
+        # Changes in this page are applied immediately (no need to click "Apply")
         ttk.Radiobutton(mode_box, text="One fixed screen:", variable=self.mode_var, value="fixed",
                         command=self.apply).grid(row=0, column=0, sticky="w")
         fixed = ttk.Combobox(mode_box, textvariable=self.fixed_var, state="readonly", width=18,
@@ -130,8 +205,7 @@ class HubWindow:
         self.rot_rows = []  # [(screen_id, BooleanVar, IntVar)]
 
     def _build_display_tab(self):
-        disp = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(disp, text="Display")
+        disp = self._add_page("display", "Display")
         self.rev_var, self.port_var = tk.StringVar(), tk.StringVar()
         self.orient_var, self.bright_var = tk.StringVar(), tk.IntVar()
         self.width_var, self.height_var = tk.IntVar(), tk.IntVar()
@@ -165,9 +239,12 @@ class HubWindow:
         self.rev_var.trace_add("write", lambda *a: self._update_warning())
 
     def _build_screen_tab(self, sid, screen):
-        tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text=screen.name)
+        tab = self._add_page(f"screen:{sid}", screen.name)
         row = 0
+        if not screen.fields and not screen.actions:
+            ttk.Label(tab, text="This screen has no settings.", foreground="#8a94a6").grid(row=row, column=0,
+                                                                                           sticky="w")
+            row += 1
         self.field_vars[sid] = {}
         for field in screen.fields:
             if field.kind == "bool":
@@ -176,7 +253,14 @@ class HubWindow:
                                                                          sticky="w", pady=4)
             else:
                 ttk.Label(tab, text=field.label).grid(row=row, column=0, sticky="w", pady=4)
-                if field.kind == "int":
+                if field.kind == "choice":
+                    var = tk.StringVar()
+                    labels = [label for _, label in field.choices] + ([CUSTOM_CHOICE] if field.custom else [])
+                    combo = ttk.Combobox(tab, textvariable=var, values=labels, width=34,
+                                         state="normal" if field.custom else "readonly")
+                    combo.grid(row=row, column=1, sticky="w", padx=6)
+                    combo.bind("<<ComboboxSelected>>", lambda e, c=combo, v=var: self._choice_selected(c, v))
+                elif field.kind == "int":
                     var = tk.IntVar()
                     ttk.Spinbox(tab, from_=1, to=999, textvariable=var, width=6).grid(row=row, column=1, sticky="w",
                                                                                       padx=6)
@@ -203,15 +287,21 @@ class HubWindow:
             ttk.Label(tab, text=screen.help_text, wraplength=480, justify="left").grid(
                 row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
+    @staticmethod
+    def _choice_selected(combo, var):
+        if var.get() == CUSTOM_CHOICE:  # empty the box and let the user type
+            var.set("")
+            combo.focus_set()
+        combo.selection_clear()
+
     def _build_about_tab(self):
-        tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="About")
+        tab = self._add_page("about", "About")
         ttk.Label(tab, text=f"Screen Hub {__version__}", font=("Segoe UI", 11, "bold")).grid(sticky="w")
         link = ttk.Label(tab, text=PROJECT_URL, foreground="#5fb3ff", cursor="hand2")
         link.grid(sticky="w", pady=(2, 12))
         link.bind("<Button-1>", lambda e: webbrowser.open(PROJECT_URL))
         self.check_updates_var = tk.BooleanVar()
-        # Applied immediately, like the Screens tab
+        # Applied immediately, like the Screens page
         ttk.Checkbutton(tab, text="Check for a new version once a day", variable=self.check_updates_var,
                         command=self.apply).grid(sticky="w")
         row = ttk.Frame(tab)
@@ -286,7 +376,8 @@ class HubWindow:
         for sid, fields in self.field_vars.items():
             settings = cfg["screens"].get(sid, {})
             for key, (field, var) in fields.items():
-                var.set(settings.get(key, field.default))
+                value = settings.get(key, field.default)
+                var.set(choice_label(field, value) if field.kind == "choice" else value)
 
     def _read_rotation(self):
         rotation = []
@@ -320,11 +411,13 @@ class HubWindow:
                     value = var.get()
                 except tk.TclError:  # e.g. invalid number typed
                     value = settings.get(key, field.default)
+                if field.kind == "choice":
+                    value = choice_value(field, value)
                 settings[key] = value.strip() if isinstance(value, str) else value
         return cfg
 
     def _run_action(self, sid, action_id):
-        """Action button of a screen tab: the action must see what is typed in the tab, even if the user
+        """Action button of a screen page: the action must see what is typed in the page, even if the user
         did not click Apply first (e.g. the Spotify Client ID before "Connect account")."""
         saved = self.engine.get_config()["screens"].get(sid, {})
         if self._read_vars()["screens"].get(sid, {}) != saved:

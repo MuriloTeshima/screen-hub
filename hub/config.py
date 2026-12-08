@@ -14,8 +14,24 @@ HUB_CONFIG_FILE = DATA_DIRECTORY / "hub-config.yaml"
 
 MODES = ("fixed", "rotate")  # one screen / rotation between screens
 DEFAULT_ROTATION_S = 30
+RENAMED_SCREENS = {"bitcoin": "markets"}  # ids used by older versions -> current id
 DEFAULT_DISPLAY = {"revision": "A", "com_port": "AUTO", "width": 320, "height": 480, "brightness": 20,
                    "orientation": "landscape", "partial_updates": True}
+
+
+def _rename_screens(saved: dict) -> dict:
+    """Keep the settings of screens whose id changed in a newer version."""
+    def new_id(sid):
+        return RENAMED_SCREENS.get(sid, sid)
+
+    saved = dict(saved)
+    saved["fixed_screen"] = new_id(saved.get("fixed_screen"))
+    saved["rotation"] = [dict(entry, screen=new_id(entry.get("screen"))) for entry in saved.get("rotation") or []
+                         if isinstance(entry, dict)]
+    screens = saved.get("screens") or {}
+    if isinstance(screens, dict):
+        saved["screens"] = {new_id(sid): settings for sid, settings in screens.items()}
+    return saved
 
 
 def load(screen_classes) -> dict:
@@ -26,6 +42,7 @@ def load(screen_classes) -> dict:
         try:
             with open(HUB_CONFIG_FILE, "rt", encoding="utf8") as f:
                 saved = yaml.safe_load(f) or {}
+            saved = _rename_screens(saved)
             cfg["display"].update(saved.get("display") or {})
             cfg["check_updates"] = bool(saved.get("check_updates", True))
             if saved.get("mode") in MODES:

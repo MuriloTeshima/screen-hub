@@ -131,7 +131,7 @@ class ClockScreen(Screen):
     def _geocode(self):
         city = str(self.settings["city"]).strip()
         if not city:
-            raise LookupError("Set the city in the Clock + weather tab")
+            raise LookupError("Set the city in the Clock + weather page")
         if self.place is None or self.place["query"] != city:
             r = self.session.get(GEOCODING_API, params={"name": city, "count": 1, "language": "en"}, timeout=10)
             r.raise_for_status()

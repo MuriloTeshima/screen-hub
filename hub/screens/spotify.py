@@ -3,7 +3,7 @@
 # Spotify "now playing": album art, track, artist and progress bar.
 #
 # Setup (once): create an app at https://developer.spotify.com/dashboard with the redirect URI
-# http://127.0.0.1:8888/callback (Web API), copy its Client ID in the Spotify tab of the window and click
+# http://127.0.0.1:8888/callback (Web API), copy its Client ID in the Spotify page of the window and click
 # "Connect account". Login uses the PKCE flow (no client secret). The refresh token is saved in
 # spotify-token.json (not versioned).
 
@@ -77,7 +77,7 @@ class SpotifyScreen(NowPlayingScreen):
         self.access_token = None
         self.access_expires = 0.0
         self.refresh_token = None
-        self.login_state = ""  # message shown in the tab during login
+        self.login_state = ""  # message shown in the page during login
         self.art_cache = (None, None)  # (url, PIL image)
         self._load_token()
 
@@ -215,7 +215,7 @@ class SpotifyScreen(NowPlayingScreen):
 
     def describe_error(self, e):
         if isinstance(e, NotConnected):
-            return "Connect your account in the Spotify tab"
+            return "Connect your account in the Spotify page"
         return super().describe_error(e)
 
     def led_color(self):

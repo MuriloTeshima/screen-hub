@@ -35,7 +35,7 @@ class UpdateChecker:
         self.enabled = enabled
         self.available = None  # version string of a newer release, or None
         self.url = f"{PROJECT_URL}/releases/latest"  # page to open for the download
-        self.status = ""  # shown in the About tab
+        self.status = ""  # shown in the About page
         self.wake = threading.Event()
         self.forced = False
 
