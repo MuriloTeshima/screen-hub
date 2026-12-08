@@ -62,7 +62,7 @@ The steps are in the [README](README.md#create-a-new-screen). In short: a `Scree
 ```powershell
 pip install pyinstaller
 pyinstaller --noconfirm packaging/screen-hub.spec     # -> dist\screen-hub\screen-hub.exe
-ISCC /DAppVersion=0.2.0 packaging\screen-hub.iss      # -> dist\screen-hub-0.2.0-windows-setup.exe
+ISCC /DAppVersion=0.3.0 packaging\screen-hub.iss      # -> dist\screen-hub-0.3.0-windows-setup.exe
 ```
 
 The second step needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). To try a build without touching
@@ -71,7 +71,7 @@ your real settings, point `SCREEN_HUB_DATA_DIR` at an empty folder before starti
 ## Publishing a release
 
 1. Update `__version__` in `hub/__init__.py` and commit.
-2. Tag and push: `git tag v0.3.0 && git push origin main v0.3.0`.
+2. Tag and push: `git tag v0.4.0 && git push origin main v0.4.0`.
 
 The **Release** workflow builds the installer and the portable zip, self-tests the packaged app and
 publishes them as a GitHub release with generated notes. The tag must match `__version__`. Running the

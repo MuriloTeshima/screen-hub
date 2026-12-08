@@ -26,6 +26,7 @@ live preview and from a system tray icon.
 - Partial updates: only the parts of the image that changed are sent, so timers and progress bars stay
   smooth even on slow displays.
 - Automatic reconnection if the display is unplugged.
+- New version notice in the window and the tray menu (checks the latest GitHub release once a day).
 - `SIMU` revision to use and develop without hardware.
 - Adding a screen takes a single file (see [Create a new screen](#create-a-new-screen)).
 
@@ -67,6 +68,8 @@ versioned).
 - Changes in the **Screens** tab apply immediately; the other tabs use the **Apply** button.
 - If the image shows glitches on your display, turn off **Send only the parts of the image that changed**
   in the Display tab.
+- The **About** tab shows the version and lets you turn off the daily check for a new version. The check
+  only asks GitHub for the latest release; nothing is downloaded or installed automatically.
 - Without a display connected, choose the **SIMU** revision in the Display tab: the window preview keeps
   working.
 - Set the `SCREEN_HUB_DATA_DIR` environment variable to keep settings, login and log in another folder.
@@ -104,6 +107,7 @@ screen-hub.py        entry point
 hub/paths.py         where resources are read and user files are written
 hub/config.py        reads/writes hub-config.yaml
 hub/instance.py      single-instance guard
+hub/update.py        new version notice (latest GitHub release)
 hub/engine.py        sole owner of the display: fetches data, picks the screen, draws and sends
 hub/gui.py           window (tkinter + sv-ttk) and tray icon (pystray)
 hub/screens/         one screen per file

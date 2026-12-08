@@ -23,6 +23,9 @@ See `README.md` for usage and the list of screens.
   running one to show its window and exits. Tests that start the app twice will hit this.
 - `hub/gui.py`: window (Screens and Display tabs, plus one tab per screen with `fields`/`actions`) and tray
   icon (pystray, in another thread: callbacks go to the `self.actions` queue, processed in the Tk `_tick`).
+- `hub/update.py`: `UpdateChecker` thread asks the GitHub API for the latest release once a day
+  (`check_updates` in the config, About tab) and exposes `available` / `url` / `status`, which the window
+  polls in `_tick`. It never downloads anything.
 - `hub/config.py`: `hub-config.yaml` (`fixed` / `rotate` modes, rotation, display, `screens.<id>` with each
   screen's settings).
 - `hub/screens/`: one screen per file, subclass of `Screen` (`base.py`), registered in `SCREENS`

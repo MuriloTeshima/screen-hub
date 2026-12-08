@@ -6,14 +6,16 @@
 import platform
 import queue
 import tkinter as tk
+import webbrowser
 from tkinter import ttk
 
 from PIL import Image, ImageTk
 from serial.tools.list_ports import comports
 
-from hub import config as hub_config
+from hub import __version__, config as hub_config
 from hub.config import MAIN_DIRECTORY
 from hub.engine import Engine, REVISIONS
+from hub.update import PROJECT_URL, UpdateChecker
 from library.log import logger
 
 try:
@@ -33,8 +35,10 @@ ORIENTATIONS = {"landscape": "Landscape", "portrait": "Portrait"}
 
 
 class HubWindow:
-    def __init__(self, engine: Engine, start_hidden: bool = False):
+    def __init__(self, engine: Engine, start_hidden: bool = False, updates: UpdateChecker = None):
         self.engine = engine
+        self.updates = updates or UpdateChecker(enabled=False)  # not started: no check, nothing shown
+        self.update_shown = None  # version currently announced in the window / tray
         self.screens = engine.screens
         self.actions = queue.Queue()  # actions coming from the tray icon thread
         self.preview_src = None
@@ -77,6 +81,13 @@ class HubWindow:
         self.status_var = tk.StringVar()
         ttk.Label(left, textvariable=self.status_var, wraplength=PREVIEW_MAX[0]).grid(sticky="w", pady=(8, 0))
         ttk.Button(left, text="Next screen ▶", command=self.engine.next_screen).grid(sticky="w", pady=(8, 0))
+        # New version notice (hidden until the update checker finds one)
+        self.update_bar = ttk.Frame(left)
+        self.update_bar.grid(sticky="w", pady=(12, 0))
+        self.update_var = tk.StringVar()
+        ttk.Label(self.update_bar, textvariable=self.update_var, foreground="#e0a030").grid(row=0, column=0)
+        ttk.Button(self.update_bar, text="Download", command=self.open_download).grid(row=0, column=1, padx=8)
+        self.update_bar.grid_remove()
 
         # Right: settings in tabs
         right = ttk.Frame(main)
@@ -88,6 +99,7 @@ class HubWindow:
         for sid, screen in self.screens.items():
             if screen.fields or screen.actions:
                 self._build_screen_tab(sid, screen)
+        self._build_about_tab()
 
         buttons = ttk.Frame(right)
         buttons.grid(sticky="e", pady=(12, 0))
@@ -191,6 +203,28 @@ class HubWindow:
             ttk.Label(tab, text=screen.help_text, wraplength=480, justify="left").grid(
                 row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
+    def _build_about_tab(self):
+        tab = ttk.Frame(self.notebook, padding=10)
+        self.notebook.add(tab, text="About")
+        ttk.Label(tab, text=f"Screen Hub {__version__}", font=("Segoe UI", 11, "bold")).grid(sticky="w")
+        link = ttk.Label(tab, text=PROJECT_URL, foreground="#5fb3ff", cursor="hand2")
+        link.grid(sticky="w", pady=(2, 12))
+        link.bind("<Button-1>", lambda e: webbrowser.open(PROJECT_URL))
+        self.check_updates_var = tk.BooleanVar()
+        # Applied immediately, like the Screens tab
+        ttk.Checkbutton(tab, text="Check for a new version once a day", variable=self.check_updates_var,
+                        command=self.apply).grid(sticky="w")
+        row = ttk.Frame(tab)
+        row.grid(sticky="w", pady=(10, 0))
+        ttk.Button(row, text="Check now", command=self.updates.check_now).grid(row=0, column=0)
+        self.update_status_var = tk.StringVar()
+        ttk.Label(row, textvariable=self.update_status_var).grid(row=0, column=1, padx=8)
+        ttk.Label(tab, text="The check only asks GitHub for the latest release. Nothing is downloaded or "
+                            "installed automatically.", wraplength=480, justify="left").grid(sticky="w", pady=(12, 0))
+
+    def open_download(self):
+        webbrowser.open(self.updates.url)
+
     def _rebuild_rotation(self, rotation):
         for child in self.rot_box.winfo_children():
             child.destroy()
@@ -248,6 +282,7 @@ class HubWindow:
         self.width_var.set(int(d["width"]))
         self.height_var.set(int(d["height"]))
         self.partial_var.set(bool(d.get("partial_updates", True)))
+        self.check_updates_var.set(bool(cfg.get("check_updates", True)))
         for sid, fields in self.field_vars.items():
             settings = cfg["screens"].get(sid, {})
             for key, (field, var) in fields.items():
@@ -268,6 +303,7 @@ class HubWindow:
         cfg["mode"] = self.mode_var.get()
         cfg["fixed_screen"] = next(sid for sid, s in self.screens.items() if s.name == self.fixed_var.get())
         cfg["rotation"] = self._read_rotation()
+        cfg["check_updates"] = bool(self.check_updates_var.get())
         orientation = next(k for k, v in ORIENTATIONS.items() if v == self.orient_var.get())
         try:
             w, h = int(self.width_var.get()), int(self.height_var.get())
@@ -294,6 +330,7 @@ class HubWindow:
 
     def _set_config(self, cfg):
         self.engine.apply(cfg)
+        self.updates.enabled = bool(cfg.get("check_updates", True))
         try:
             hub_config.save(cfg)
         except OSError as e:
@@ -315,6 +352,16 @@ class HubWindow:
         self.status_var.set(self.engine.status_text())
         for sid, var in self.screen_status.items():
             var.set(self.screens[sid].status_line())
+        self.update_status_var.set(self.updates.status)
+        if self.updates.available != self.update_shown:
+            self.update_shown = self.updates.available
+            if self.update_shown:
+                self.update_var.set(f"Version {self.update_shown} is available")
+                self.update_bar.grid()
+            else:
+                self.update_bar.grid_remove()
+            if self.tray:
+                self.tray.update_menu()
         self.root.after(300, self._tick)
 
     # ------------------------------------------------------------ tray icon
@@ -353,6 +400,8 @@ class HubWindow:
                        for aid, label in screen.actions]
                 items.append(pystray.MenuItem(screen.name, pystray.Menu(*sub)))
         items += [pystray.Menu.SEPARATOR,
+                  pystray.MenuItem(lambda item: f"Download version {self.updates.available}", run(self.open_download),
+                                   visible=lambda item: self.updates.available is not None),
                   pystray.MenuItem("Next screen", run(self.engine.next_screen)),
                   pystray.MenuItem("Quit", run(self.quit))]
         try:

@@ -45,6 +45,7 @@ from hub import config as hub_config, instance  # noqa: E402
 from hub.engine import Engine  # noqa: E402
 from hub.gui import HubWindow, ICON_PATH  # noqa: E402
 from hub.screens import SCREENS  # noqa: E402
+from hub.update import UpdateChecker  # noqa: E402
 
 
 def self_test() -> int:
@@ -81,9 +82,12 @@ def main():
     if not instance.acquire(show_window, show_existing=not args.tray):
         sys.exit(0)
 
-    engine = Engine(hub_config.load(SCREENS))
+    cfg = hub_config.load(SCREENS)
+    engine = Engine(cfg)
     engine.start()
-    window = HubWindow(engine, start_hidden=args.tray)
+    updates = UpdateChecker(enabled=cfg["check_updates"])
+    updates.start()
+    window = HubWindow(engine, start_hidden=args.tray, updates=updates)
     running["window"] = window
 
     # Ctrl+C in the terminal: same clean exit as the "Sair" menu entry

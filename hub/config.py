@@ -21,12 +21,13 @@ DEFAULT_DISPLAY = {"revision": "A", "com_port": "AUTO", "width": 320, "height": 
 def load(screen_classes) -> dict:
     screen_ids = [s.id for s in screen_classes]
     cfg = {"display": dict(DEFAULT_DISPLAY), "mode": "rotate", "fixed_screen": screen_ids[0], "rotation": [],
-           "screens": {}}
+           "screens": {}, "check_updates": True}
     if HUB_CONFIG_FILE.exists():
         try:
             with open(HUB_CONFIG_FILE, "rt", encoding="utf8") as f:
                 saved = yaml.safe_load(f) or {}
             cfg["display"].update(saved.get("display") or {})
+            cfg["check_updates"] = bool(saved.get("check_updates", True))
             if saved.get("mode") in MODES:
                 cfg["mode"] = saved["mode"]
             if saved.get("fixed_screen") in screen_ids:
