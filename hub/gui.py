@@ -189,7 +189,10 @@ class HubWindow:
         self.preview_label.grid(sticky="w")
         self.status_var = tk.StringVar()
         ttk.Label(left, textvariable=self.status_var, wraplength=PREVIEW_MAX[0]).grid(sticky="w", pady=(8, 0))
-        ttk.Button(left, text="Next screen ▶", command=self.engine.next_screen).grid(sticky="w", pady=(8, 0))
+        buttons = ttk.Frame(left)
+        buttons.grid(sticky="w", pady=(8, 0))
+        ttk.Button(buttons, text="Next screen ▶", command=self.engine.next_screen).grid(row=0, column=0)
+        ttk.Button(buttons, text="Reconnect display", command=self.engine.reconnect).grid(row=0, column=1, padx=(6, 0))
         # New version notice (hidden until the update checker finds one)
         self.update_bar = ttk.Frame(left)
         self.update_bar.grid(sticky="w", pady=(12, 0))
@@ -349,7 +352,7 @@ class HubWindow:
                     box.bind("<<ComboboxSelected>>", lambda e, c=box, v=var: self._choice_selected(c, v))
                 elif field.kind == "int":
                     var = tk.IntVar()
-                    box = ttk.Spinbox(tab, from_=1, to=999, textvariable=var, width=6)
+                    box = ttk.Spinbox(tab, from_=1, to=99999, textvariable=var, width=6)
                 elif field.kind == "folder":
                     var = tk.StringVar()
                     box = ttk.Frame(tab)
@@ -628,6 +631,7 @@ class HubWindow:
                   pystray.MenuItem(lambda item: f"Download version {self.updates.available}", run(self.open_download),
                                    visible=lambda item: self.updates.available is not None),
                   pystray.MenuItem("Next screen", run(self.engine.next_screen)),
+                  pystray.MenuItem("Reconnect display", run(self.engine.reconnect)),
                   pystray.MenuItem("Quit", run(self.quit))]
         try:
             icon = pystray.Icon("screen-hub", Image.open(ICON_PATH), "Screen Hub", menu=pystray.Menu(*items))

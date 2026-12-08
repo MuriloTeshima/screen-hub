@@ -13,7 +13,7 @@ import serial
 from PIL import Image
 
 from hub.screens import SCREENS
-from library.lcd.lcd_comm import Orientation
+from library.lcd.lcd_comm import Orientation, SERIAL_OPEN_ATTEMPTS, SERIAL_OPEN_RETRY_DELAY
 from library.lcd.lcd_comm_rev_a import LcdCommRevA
 from library.lcd.lcd_comm_rev_b import LcdCommRevB
 from library.lcd.lcd_comm_rev_c import LcdCommRevC
@@ -30,6 +30,9 @@ LCD_CLASSES = {"A": LcdCommRevA, "B": LcdCommRevB, "C": LcdCommRevC, "D": LcdCom
 REVISIONS = list(LCD_CLASSES.keys())
 
 LCD_RETRY_S = 5  # Delay between two attempts to open the display
+WRITE_TIMEOUT_S = 5  # a write that takes longer means the display is gone (it would block forever otherwise)
+NOT_FOUND = "Display not found (check the cable or choose the port)"
+LOST = "Connection to the display lost"
 
 # Partial updates: only the regions that changed since the last frame are sent to the display
 RGB565_MASK = np.array([0xF8, 0xFC, 0xF8], dtype=np.uint8)  # bits the display keeps of each channel
@@ -40,6 +43,50 @@ FULL_FRAME_RATIO = 0.6  # changed area above which the whole frame is sent
 
 class LcdError(Exception):
     pass
+
+
+def guarded(cls):
+    """Serial display class that reports a lost connection to the hub.
+
+    On a serial error the library closes and reopens the port by itself and carries on, but a display that
+    was unplugged comes back uninitialized and stays dark; and when the port does not come back the library
+    exits the whole program. Here both cases raise LcdError, and the engine starts the display again."""
+
+    class Guarded(cls):
+        hub_started = False  # True once open_lcd() is done: from then on, the port is never reopened in place
+
+        def openSerial(self):
+            if self.hub_started:
+                raise LcdError(LOST)
+            for _ in range(SERIAL_OPEN_ATTEMPTS):  # the port disappears for a few seconds while the display resets
+                port = self.auto_detect_com_port() if self.com_port == "AUTO" else self.com_port
+                if port:
+                    try:
+                        self.lcd_serial = serial.Serial(port, 115200, timeout=1, rtscts=True,
+                                                        write_timeout=WRITE_TIMEOUT_S)
+                        return
+                    except Exception:
+                        pass
+                time.sleep(SERIAL_OPEN_RETRY_DELAY)
+            raise LcdError(NOT_FOUND)
+
+        def _guard(self, call, *args):
+            try:
+                return call(*args)
+            except (serial.SerialException, OSError, AssertionError) as e:
+                raise LcdError(LOST) from e
+
+        def serial_write(self, data):
+            self._guard(super().serial_write, data)
+
+        def serial_read(self, size):
+            return self._guard(super().serial_read, size)
+
+        def serial_readall(self):
+            return self._guard(super().serial_readall)
+
+    Guarded.__name__ = cls.__name__
+    return Guarded
 
 
 def frame_size(display: dict):
@@ -58,11 +105,12 @@ def open_lcd(display: dict):
     if rev not in ("SIMU", "TUR_USB"):
         real_port = cls.auto_detect_com_port() if port == "AUTO" else port
         if not real_port:
-            raise LcdError("Display not found (check the cable or choose the port)")
+            raise LcdError(NOT_FOUND)
         try:
             serial.Serial(real_port, 115200, timeout=1, rtscts=True).close()
         except Exception:
             raise LcdError(f"Could not open {real_port} (in use by another program?)")
+        cls = guarded(cls)
 
     try:
         if rev == "SIMU":
@@ -74,8 +122,11 @@ def open_lcd(display: dict):
         lcd.SetBrightness(level=int(display["brightness"]))
         lcd.SetOrientation(
             orientation=Orientation.PORTRAIT if display["orientation"] == "portrait" else Orientation.LANDSCAPE)
+    except LcdError:
+        raise
     except BaseException as e:  # the library may raise SystemExit
         raise LcdError(f"Failed to start the display: {e}")
+    lcd.hub_started = True
     return lcd
 
 
@@ -175,6 +226,12 @@ class Engine:
             self.switch_at = 0.0
         self.wake.set()
 
+    def reconnect(self):
+        """Close the display and start it again (e.g. after the cable was unplugged)."""
+        with self.lock:
+            self.reopen = True
+        self.wake.set()
+
     def stop(self):
         self.stop_event.set()
         self.wake.set()
@@ -252,6 +309,10 @@ class Engine:
             if reopen:
                 self._close_lcd()
                 self.next_lcd_try = 0.0
+            elif self.lcd is not None and not self._lcd_alive():
+                logger.warning("The display was disconnected")
+                self.lcd_error = LOST
+                self._close_lcd()
             if self.lcd is None and time.monotonic() >= self.next_lcd_try:
                 try:
                     self.lcd = open_lcd(cfg["display"])
@@ -310,11 +371,22 @@ class Engine:
                 self.led = led
         except Exception as e:
             logger.warning(f"Lost connection with the display: {e}")
-            self.lcd_error = "Connection to the display lost"
+            self.lcd_error = LOST
             self._close_lcd()
             self.next_lcd_try = time.monotonic() + LCD_RETRY_S
             with self.lock:
                 self.force_redraw = True
+
+    def _lcd_alive(self):
+        """False when the serial port of the display is gone (unplugged), even if nothing is being sent."""
+        port = getattr(self.lcd, "lcd_serial", None)
+        if port is None:  # simulated / USB display
+            return True
+        try:
+            port.in_waiting
+            return True
+        except Exception:
+            return False
 
     def _close_lcd(self):
         if self.lcd is not None:

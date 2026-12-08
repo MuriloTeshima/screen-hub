@@ -19,6 +19,9 @@ See `README.md` for usage and the list of screens.
   change. Partial updates: `dirty_regions()` compares the new frame with the last one sent (`Engine.sent`)
   and only the changed boxes are sent; a full frame goes out after (re)connecting, when settings are
   applied or when `display.partial_updates` is off.
+  `guarded()` wraps the serial display classes so a serial error or a missing port raises `LcdError` instead of
+  the library's own reopen-in-place / program exit; the display loop also polls the port, so an unplugged
+  display is noticed and started again from scratch (reset, brightness, orientation, full frame).
 - `hub/instance.py`: single instance through a loopback TCP port (47821). A second start asks the
   running one to show its window and exits. Tests that start the app twice will hit this.
 - `hub/gui.py`: window (navigation list beside the settings: General pages Screens / Display / About, then one page
@@ -75,8 +78,10 @@ See `README.md` for usage and the list of screens.
   display.
 - Revision A is slow for full frames (~1 s): screens that redraw every second (Pomodoro, Spotify) are the
   heaviest.
-- NVIDIA RTX 3070 Ti GPU (read with `nvidia-smi`). CPU temperature on Windows requires admin: not
-  supported.
+- NVIDIA RTX 3070 Ti GPU (read with `nvidia-smi`). CPU temperature on Windows requires admin, so the hub
+  never reads it itself: `hub/screens/pc.py` takes it (and AMD / Intel GPUs) from LibreHardwareMonitor's
+  local web server (`data.json`, port 8085) when the user runs it; on Linux it reads psutil and sysfs.
+  The AMD / Intel and Linux paths were only tested with sample data.
 
 ## How to test
 

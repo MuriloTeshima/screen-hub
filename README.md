@@ -83,7 +83,7 @@ versioned).
 | Calendar        | iCal (.ics) address            | 5 min (countdown every minute) | Calendar address in the screen's page (Google: *Secret address in iCal format*; Outlook and iCloud also work) |
 | Markets         | Binance (crypto) + Yahoo Finance (stocks, currencies, indexes) | 5 s crypto, 60 s the rest | Up to 6 markets picked in the screen's page: presets or any Yahoo Finance symbol (default `BTC-USD`) |
 | GitHub          | GitHub API (GraphQL + REST)    | 60 s                         | `GITHUB_TOKEN` variable (classic token, scopes `notifications` and `repo` for private repos) |
-| PC monitor      | psutil + `nvidia-smi`          | 2 s                          | GPU: NVIDIA only for now |
+| PC monitor      | psutil, `nvidia-smi`, LibreHardwareMonitor | 2 s              | NVIDIA GPUs are read directly. CPU temperature and AMD / Intel GPUs on Windows need [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its Remote Web Server on; on Linux they come from the kernel (AMD GPUs only) |
 | Network         | TCP latency + speed.cloudflare.com | 3 s (speed test: 60 min) | Optional extra host; the speed test uses up to 150 MB each time and can be turned off |
 | Spotify         | Spotify Web API                | 3 s                          | App at developer.spotify.com with redirect `http://127.0.0.1:8888/callback` + Client ID in the screen's page |
 | Now playing     | System media session           | 2 s                          | Windows: nothing to set up (any player or browser). Linux: `playerctl`. Not available on macOS |
