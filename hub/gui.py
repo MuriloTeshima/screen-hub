@@ -8,7 +8,7 @@ import queue
 import re
 import tkinter as tk
 import webbrowser
-from tkinter import ttk
+from tkinter import filedialog, ttk
 
 from PIL import Image, ImageTk
 from serial.tools.list_ports import comports
@@ -264,6 +264,13 @@ class HubWindow:
                     var = tk.IntVar()
                     ttk.Spinbox(tab, from_=1, to=999, textvariable=var, width=6).grid(row=row, column=1, sticky="w",
                                                                                       padx=6)
+                elif field.kind == "folder":
+                    var = tk.StringVar()
+                    box = ttk.Frame(tab)
+                    box.grid(row=row, column=1, sticky="w", padx=6)
+                    ttk.Entry(box, textvariable=var, width=26).grid(row=0, column=0)
+                    ttk.Button(box, text="Browse...", command=lambda v=var: self._browse_folder(v)).grid(
+                        row=0, column=1, padx=(6, 0))
                 else:
                     var = tk.StringVar()
                     ttk.Entry(tab, textvariable=var, width=36).grid(row=row, column=1, sticky="w", padx=6)
@@ -286,6 +293,11 @@ class HubWindow:
         if screen.help_text:
             ttk.Label(tab, text=screen.help_text, wraplength=480, justify="left").grid(
                 row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
+    def _browse_folder(self, var):
+        folder = filedialog.askdirectory(parent=self.root, initialdir=var.get() or None, mustexist=True)
+        if folder:
+            var.set(folder)
 
     @staticmethod
     def _choice_selected(combo, var):

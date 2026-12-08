@@ -46,7 +46,7 @@ class Field:
     """A user setting of a screen, edited in the screen's page of the window."""
     key: str
     label: str
-    kind: str = "str"  # str / int / bool / choice
+    kind: str = "str"  # str / int / bool / choice / folder
     default: Any = ""
     choices: Optional[List[Tuple[str, str]]] = None  # choice: (value, label shown in the list)
     custom: bool = False  # choice: the user may also type a value that is not in the list

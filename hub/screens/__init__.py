@@ -12,7 +12,8 @@ from hub.screens.media import MediaScreen
 from hub.screens.network import NetworkScreen
 from hub.screens.pc import PcScreen
 from hub.screens.pomodoro import PomodoroScreen
+from hub.screens.slideshow import SlideshowScreen
 from hub.screens.spotify import SpotifyScreen
 
 SCREENS = [ClockScreen, ForecastScreen, CalendarScreen, MarketsScreen, GitHubScreen, PcScreen, NetworkScreen,
-           SpotifyScreen, MediaScreen, PomodoroScreen]
+           SpotifyScreen, MediaScreen, SlideshowScreen, PomodoroScreen]
