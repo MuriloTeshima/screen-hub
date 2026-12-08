@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, network, Spotify, now playing, slideshow,
+Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, network, Spotify, now playing, slideshow, timer,
 Pomodoro) on a USB-C smart screen, fixed or in rotation, controlled from a tkinter window and a tray icon.
 See `README.md` for usage and the list of screens.
 

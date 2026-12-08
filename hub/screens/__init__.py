@@ -14,6 +14,8 @@ from hub.screens.pc import PcScreen
 from hub.screens.pomodoro import PomodoroScreen
 from hub.screens.slideshow import SlideshowScreen
 from hub.screens.spotify import SpotifyScreen
+from hub.screens.timer import TimerScreen
 
 SCREENS = [ClockScreen, ForecastScreen, CalendarScreen, MarketsScreen, GitHubScreen, PcScreen, NetworkScreen,
-           SpotifyScreen, MediaScreen, SlideshowScreen, PomodoroScreen]
+           SpotifyScreen, MediaScreen, SlideshowScreen, PomodoroScreen,
+           TimerScreen]

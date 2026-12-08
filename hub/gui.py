@@ -3,11 +3,13 @@
 # Screen Hub window (tkinter + Sun Valley theme) and tray icon (pystray).
 # The tray icon runs in its own thread: its actions are sent to the window through a queue.
 
+import calendar
 import platform
 import queue
 import re
 import tkinter as tk
 import webbrowser
+from datetime import datetime
 from tkinter import filedialog, ttk
 
 from PIL import Image, ImageTk
@@ -38,6 +40,8 @@ ORIENTATIONS = {"landscape": "Landscape", "portrait": "Portrait"}
 
 
 CUSTOM_CHOICE = "Custom (type it)"
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December")
 
 
 def choice_label(field, value) -> str:
@@ -55,6 +59,88 @@ def choice_value(field, text: str):
         return field.default
     typed = re.search(r"\(([^()]+)\)\s*$", text)  # "Some name (VALUE)" typed by hand
     return (typed.group(1) if typed else text).strip()
+
+
+def spin(parent, column, low, high, var, width=3, fmt="%02.0f", pad=0):
+    """Number selector with arrows; typing is still possible, and wrong text falls back when read."""
+    box = ttk.Spinbox(parent, from_=low, to=high, textvariable=var, width=width, wrap=True, format=fmt)
+    box.grid(row=0, column=column, padx=(pad, 0))
+    return box
+
+
+def read_int(var, low, high, fallback):
+    try:
+        return max(low, min(high, int(float(var.get()))))
+    except (tk.TclError, ValueError):
+        return fallback
+
+
+class DateTimeVar:
+    """Day / month / year / hour / minute selectors, read and written as 'YYYY-MM-DD HH:MM'."""
+
+    def __init__(self, parent):
+        self.day, self.year, self.hour, self.minute = (tk.StringVar() for _ in range(4))
+        self.month = tk.StringVar()
+        date = ttk.Frame(parent)  # two lines, so the page stays narrow
+        date.grid(row=0, column=0, sticky="w")
+        spin(date, 0, 1, 31, self.day, fmt="%.0f")
+        ttk.Combobox(date, textvariable=self.month, values=MONTHS, width=10, state="readonly").grid(
+            row=0, column=1, padx=(4, 0))
+        spin(date, 2, 1900, 2999, self.year, width=5, fmt="%.0f", pad=4)
+        clock = ttk.Frame(parent)
+        clock.grid(row=1, column=0, sticky="w", pady=(6, 0))
+        spin(clock, 0, 0, 23, self.hour)
+        ttk.Label(clock, text="h").grid(row=0, column=1, padx=(4, 10))
+        spin(clock, 2, 0, 59, self.minute)
+        ttk.Label(clock, text="min").grid(row=0, column=3, padx=(4, 0))
+
+    def set(self, value):
+        when = None
+        for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d", "%d/%m/%Y %H:%M", "%d/%m/%Y"):
+            try:
+                when = datetime.strptime(" ".join(str(value).split()), fmt)
+                break
+            except ValueError:
+                pass
+        if when is None:  # nothing saved yet: suggest the next New Year
+            when = datetime(datetime.now().year + 1, 1, 1)
+        self.day.set(str(when.day))
+        self.month.set(MONTHS[when.month - 1])
+        self.year.set(str(when.year))
+        self.hour.set(f"{when.hour:02d}")
+        self.minute.set(f"{when.minute:02d}")
+
+    def get(self):
+        now = datetime.now()
+        year = read_int(self.year, 1900, 2999, now.year)
+        month = MONTHS.index(self.month.get()) + 1 if self.month.get() in MONTHS else now.month
+        day = min(read_int(self.day, 1, 31, 1), calendar.monthrange(year, month)[1])  # e.g. 31 February -> 28/29
+        return (f"{year:04d}-{month:02d}-{day:02d} "
+                f"{read_int(self.hour, 0, 23, 0):02d}:{read_int(self.minute, 0, 59, 0):02d}")
+
+
+class DurationVar:
+    """Hours / minutes / seconds selectors, read and written as a number of seconds."""
+
+    def __init__(self, parent):
+        self.hours, self.minutes, self.seconds = (tk.StringVar() for _ in range(3))
+        for i, (var, high, unit) in enumerate(((self.hours, 99, "h"), (self.minutes, 59, "min"),
+                                               (self.seconds, 59, "s"))):
+            spin(parent, 2 * i, 0, high, var, pad=10 if i else 0)
+            ttk.Label(parent, text=unit).grid(row=0, column=2 * i + 1, padx=(4, 0))
+
+    def set(self, value):
+        try:
+            total = max(0, int(value))
+        except (TypeError, ValueError):
+            total = 0
+        self.hours.set(f"{total // 3600:02d}")
+        self.minutes.set(f"{total % 3600 // 60:02d}")
+        self.seconds.set(f"{total % 60:02d}")
+
+    def get(self):
+        return (read_int(self.hours, 0, 99, 0) * 3600 + read_int(self.minutes, 0, 59, 0) * 60
+                + read_int(self.seconds, 0, 59, 0))
 
 
 class HubWindow:
@@ -246,36 +332,62 @@ class HubWindow:
                                                                                            sticky="w")
             row += 1
         self.field_vars[sid] = {}
+        conditional = []  # (field that decides, values that show the row, widgets of the row)
         for field in screen.fields:
             if field.kind == "bool":
                 var = tk.BooleanVar()
-                ttk.Checkbutton(tab, text=field.label, variable=var).grid(row=row, column=0, columnspan=2,
-                                                                         sticky="w", pady=4)
+                widgets = [ttk.Checkbutton(tab, text=field.label, variable=var)]
+                widgets[0].grid(row=row, column=0, columnspan=2, sticky="w", pady=4)
             else:
-                ttk.Label(tab, text=field.label).grid(row=row, column=0, sticky="w", pady=4)
+                label = ttk.Label(tab, text=field.label)
+                label.grid(row=row, column=0, sticky="w", pady=4)
                 if field.kind == "choice":
                     var = tk.StringVar()
                     labels = [label for _, label in field.choices] + ([CUSTOM_CHOICE] if field.custom else [])
-                    combo = ttk.Combobox(tab, textvariable=var, values=labels, width=34,
-                                         state="normal" if field.custom else "readonly")
-                    combo.grid(row=row, column=1, sticky="w", padx=6)
-                    combo.bind("<<ComboboxSelected>>", lambda e, c=combo, v=var: self._choice_selected(c, v))
+                    box = ttk.Combobox(tab, textvariable=var, values=labels, width=34,
+                                       state="normal" if field.custom else "readonly")
+                    box.bind("<<ComboboxSelected>>", lambda e, c=box, v=var: self._choice_selected(c, v))
                 elif field.kind == "int":
                     var = tk.IntVar()
-                    ttk.Spinbox(tab, from_=1, to=999, textvariable=var, width=6).grid(row=row, column=1, sticky="w",
-                                                                                      padx=6)
+                    box = ttk.Spinbox(tab, from_=1, to=999, textvariable=var, width=6)
                 elif field.kind == "folder":
                     var = tk.StringVar()
                     box = ttk.Frame(tab)
-                    box.grid(row=row, column=1, sticky="w", padx=6)
                     ttk.Entry(box, textvariable=var, width=26).grid(row=0, column=0)
                     ttk.Button(box, text="Browse...", command=lambda v=var: self._browse_folder(v)).grid(
                         row=0, column=1, padx=(6, 0))
+                elif field.kind == "datetime":
+                    box = ttk.Frame(tab)
+                    var = DateTimeVar(box)
+                    label.grid_configure(sticky="nw", pady=(10, 4))  # two lines of selectors: label on the first
+                elif field.kind == "duration":
+                    box = ttk.Frame(tab)
+                    var = DurationVar(box)
                 else:
                     var = tk.StringVar()
-                    ttk.Entry(tab, textvariable=var, width=36).grid(row=row, column=1, sticky="w", padx=6)
+                    box = ttk.Entry(tab, textvariable=var, width=36)
+                box.grid(row=row, column=1, sticky="w", padx=6)
+                widgets = [label, box]
             self.field_vars[sid][field.key] = (field, var)
+            if field.when:
+                conditional.append((field.when[0], field.when[1], widgets))
             row += 1
+
+        def show_rows(*_):  # rows that only make sense for some value of another field (e.g. the mode)
+            for key, values, widgets in conditional:
+                other, other_var = self.field_vars[sid][key]
+                value = other_var.get()
+                shown = (choice_value(other, value) if other.kind == "choice" else value) in values
+                for widget in widgets:
+                    widget.grid() if shown else widget.grid_remove()
+
+        for key in {key for key, _, _ in conditional}:
+            self.field_vars[sid][key][1].trace_add("write", show_rows)
+        if conditional:  # keep the label column as wide as with every row shown, or the fields would jump
+            tab.update_idletasks()
+            tab.columnconfigure(0, minsize=max(tab.grid_bbox(0, r)[2] for r in range(row)))
+            tab.columnconfigure(1, weight=1)  # space left by the texts below goes to the fields, not the labels
+        show_rows()
 
         if screen.actions:
             bar = ttk.Frame(tab)
