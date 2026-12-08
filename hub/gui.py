@@ -190,7 +190,7 @@ class HubWindow:
             bar = ttk.Frame(tab)
             bar.grid(row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
             for i, (aid, label) in enumerate(screen.actions):
-                ttk.Button(bar, text=label, command=lambda a=aid: self.engine.run_action(sid, a)).grid(
+                ttk.Button(bar, text=label, command=lambda a=aid: self._run_action(sid, a)).grid(
                     row=0, column=i, padx=(0, 6))
             row += 1
 
@@ -322,6 +322,14 @@ class HubWindow:
                     value = settings.get(key, field.default)
                 settings[key] = value.strip() if isinstance(value, str) else value
         return cfg
+
+    def _run_action(self, sid, action_id):
+        """Action button of a screen tab: the action must see what is typed in the tab, even if the user
+        did not click Apply first (e.g. the Spotify Client ID before "Connect account")."""
+        saved = self.engine.get_config()["screens"].get(sid, {})
+        if self._read_vars()["screens"].get(sid, {}) != saved:
+            self.apply()
+        self.engine.run_action(sid, action_id)
 
     def apply(self):
         self._set_config(self._read_vars())

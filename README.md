@@ -7,7 +7,7 @@
 ![Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555)
 
 Custom screens for USB-C smart screens (Turing Smart Screen, XuanFang, Kipye, WeAct): clock and weather,
-Bitcoin, GitHub, PC monitor, Spotify and Pomodoro, fixed or in rotation. Controlled from a window with a
+Bitcoin, GitHub, PC monitor, Spotify, now playing and Pomodoro, fixed or in rotation. Controlled from a window with a
 live preview and from a system tray icon.
 
 | | | |
@@ -19,7 +19,7 @@ live preview and from a system tray icon.
 
 ## Features
 
-- Six ready-made screens, drawn for any resolution and orientation.
+- Seven ready-made screens, drawn for any resolution and orientation.
 - Fixed mode (one screen) or rotation, with per-screen time and order.
 - Window with a live preview and one settings tab per screen; tray icon for everyday use.
 - The Pomodoro takes over the display while it runs and gives it back when it ends.
@@ -83,6 +83,7 @@ versioned).
 | GitHub          | GitHub API (GraphQL + REST)    | 60 s                         | `GITHUB_TOKEN` variable (classic token, scopes `notifications` and `repo` for private repos) |
 | PC monitor      | psutil + `nvidia-smi`          | 2 s                          | GPU: NVIDIA only for now |
 | Spotify         | Spotify Web API                | 3 s                          | App at developer.spotify.com with redirect `http://127.0.0.1:8888/callback` + Client ID in the screen's tab |
+| Now playing     | System media session           | 2 s                          | Windows: nothing to set up (any player or browser). Linux: `playerctl`. Not available on macOS |
 | Pomodoro        | local                          | 1 s                          | — (takes over the display while running, if enabled) |
 
 The Spotify login is stored in `spotify-token.json` (local, not versioned). On Windows, a `GITHUB_TOKEN`

@@ -29,7 +29,9 @@ See `README.md` for usage and the list of screens.
 - `hub/config.py`: `hub-config.yaml` (`fixed` / `rotate` modes, rotation, display, `screens.<id>` with each
   screen's settings).
 - `hub/screens/`: one screen per file, subclass of `Screen` (`base.py`), registered in `SCREENS`
-  (`hub/screens/__init__.py`).
+  (`hub/screens/__init__.py`). `nowplaying.py` is the shared layout of the Spotify and system media
+  (`media.py`) screens: subclasses only fetch. `media.py` reads the Windows media session through the
+  `winrt-*` packages (imported inside `fetch()`, Windows only) and `playerctl` on Linux.
 - `library/`: display drivers copied from the turing-smart-screen-python project (mathoudebine). Avoid
   changing them; if needed, keep the original behavior.
 - `packaging/`: PyInstaller recipe (`screen-hub.spec`) and Inno Setup script (`screen-hub.iss`) for the

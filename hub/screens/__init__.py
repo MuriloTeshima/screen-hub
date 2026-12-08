@@ -6,8 +6,9 @@
 from hub.screens.bitcoin import BitcoinScreen
 from hub.screens.clock import ClockScreen
 from hub.screens.github import GitHubScreen
+from hub.screens.media import MediaScreen
 from hub.screens.pc import PcScreen
 from hub.screens.pomodoro import PomodoroScreen
 from hub.screens.spotify import SpotifyScreen
 
-SCREENS = [ClockScreen, BitcoinScreen, GitHubScreen, PcScreen, SpotifyScreen, PomodoroScreen]
+SCREENS = [ClockScreen, BitcoinScreen, GitHubScreen, PcScreen, SpotifyScreen, MediaScreen, PomodoroScreen]

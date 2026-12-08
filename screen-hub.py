@@ -25,6 +25,7 @@
 
 import argparse
 import os
+import platform
 import signal
 import sys
 
@@ -58,6 +59,9 @@ def self_test() -> int:
         for size in ((480, 320), (320, 480)):
             if screen.render(*size).size != size:
                 return 1
+    if platform.system() == "Windows":  # optional backends that are only imported when used
+        import winrt.windows.media.control  # noqa: F401
+        import winrt.windows.storage.streams  # noqa: F401
     return 0
 
 

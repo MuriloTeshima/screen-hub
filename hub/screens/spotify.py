@@ -19,10 +19,11 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import requests
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image
 
 from hub.paths import DATA_DIRECTORY
-from hub.screens.base import Screen, Field, font, ellipsize, FONT_BOLD, FONT_REGULAR
+from hub.screens.base import Field
+from hub.screens.nowplaying import NowPlayingScreen
 from library.log import logger
 
 REDIRECT_PORT = 8888
@@ -34,11 +35,7 @@ PLAYER_URL = "https://api.spotify.com/v1/me/player/currently-playing"
 TOKEN_FILE = DATA_DIRECTORY / "spotify-token.json"
 LOGIN_TIMEOUT_S = 180
 
-BG = (12, 12, 14)
-FG = (245, 245, 245)
-DIM = (175, 175, 182)
 GREEN = (30, 215, 96)
-TRACK = (80, 80, 86)
 
 
 class NotConnected(Exception):
@@ -62,16 +59,17 @@ class _CallbackHandler(BaseHTTPRequestHandler):
         pass
 
 
-class SpotifyScreen(Screen):
+class SpotifyScreen(NowPlayingScreen):
     id = "spotify"
     name = "Spotify"
     refresh_s = 3
     rotation_default = False
+    accent = GREEN
     fields = [Field("client_id", "Spotify app Client ID", "str", "")]
     actions = [("connect", "Connect account"), ("disconnect", "Disconnect")]
     help_text = ("1. Create an app at developer.spotify.com/dashboard (check Web API).\n"
                  f"2. In Redirect URIs, add: {REDIRECT_URI}\n"
-                 "3. Copy the Client ID into the field above, click Apply, then Connect account.")
+                 "3. Copy the Client ID into the field above and click Connect account.")
 
     def __init__(self):
         super().__init__()
@@ -81,7 +79,6 @@ class SpotifyScreen(Screen):
         self.refresh_token = None
         self.login_state = ""  # message shown in the tab during login
         self.art_cache = (None, None)  # (url, PIL image)
-        self.fetched_at = time.monotonic()
         self._load_token()
 
     # ------------------------------------------------------------ auth
@@ -117,7 +114,7 @@ class SpotifyScreen(Screen):
     def _login(self):
         client_id = str(self.settings["client_id"]).strip()
         if not client_id:
-            self.login_state = "Fill in the Client ID and click Apply before connecting"
+            self.login_state = "Fill in the Client ID before connecting"
             return
         verifier = secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
@@ -221,102 +218,5 @@ class SpotifyScreen(Screen):
             return "Connect your account in the Spotify tab"
         return super().describe_error(e)
 
-    def _progress(self, item):
-        ms = item["progress"]
-        if item["playing"]:
-            ms += (time.monotonic() - self.fetched_at) * 1000
-        return min(ms, item["duration"])
-
-    def frame_key(self):
-        item = (self.data or {}).get("item")
-        if not item or not item["playing"]:
-            return None
-        return int(self._progress(item) / 1000)
-
     def led_color(self):
         return GREEN
-
-    # ------------------------------------------------------------ rendering
-    def render(self, w, h):
-        s = min(w / 480, h / 320)
-        item = (self.data or {}).get("item")
-        if not item:
-            img = Image.new("RGB", (w, h), BG)
-            d = ImageDraw.Draw(img)
-            d.ellipse((w // 2 - int(30 * s), h // 2 - int(70 * s), w // 2 + int(30 * s), h // 2 - int(10 * s)),
-                      fill=GREEN)
-            msg = self.error or ("Nothing playing" if self.data else "Loading...")
-            f = font(FONT_BOLD, int(20 * s))
-            d.text((w // 2, h // 2 + int(25 * s)), ellipsize(d, msg, f, w - 20), font=f, fill=DIM, anchor="mm")
-            return img
-
-        # Background: blurred and darkened album art
-        art = item["art"]
-        if art:
-            side = max(w, h)
-            bg = art.resize((side, side)).crop(((side - w) // 2, (side - h) // 2, (side - w) // 2 + w,
-                                                (side - h) // 2 + h))
-            bg = ImageEnhance.Brightness(bg.filter(ImageFilter.GaussianBlur(int(24 * s)))).enhance(0.35)
-            img = bg
-        else:
-            img = Image.new("RGB", (w, h), BG)
-        d = ImageDraw.Draw(img)
-        pad = int(16 * s)
-        landscape = w >= h
-
-        # Album art
-        art_size = int(h - 2 * pad - int(48 * s)) if landscape else int(w - 2 * pad)
-        art_size = min(art_size, int(w * 0.5)) if landscape else min(art_size, int(h * 0.5))
-        ax, ay = pad, pad
-        if art:
-            img.paste(art.resize((art_size, art_size)), (ax, ay))
-        else:
-            d.rectangle((ax, ay, ax + art_size, ay + art_size), fill=(40, 40, 46))
-
-        # Texts
-        if landscape:
-            tx, ty, tw = ax + art_size + int(16 * s), ay + int(8 * s), w - (ax + art_size + int(16 * s)) - pad
-        else:
-            tx, ty, tw = pad, ay + art_size + int(14 * s), w - 2 * pad
-        d.text((tx, ty), "NOW PLAYING" if item["playing"] else "PAUSED", font=font(FONT_BOLD, int(12 * s)),
-               fill=GREEN if item["playing"] else DIM, anchor="lt")
-        ty += int(24 * s)
-        f_title = font(FONT_BOLD, int(24 * s))
-        words, line, lines = item["title"].split(), "", []
-        for word in words:  # wrap the title on up to 2 lines
-            candidate = f"{line} {word}".strip()
-            if d.textlength(candidate, font=f_title) <= tw or not line:
-                line = candidate
-            else:
-                lines.append(line)
-                line = word
-        lines.append(line)
-        if len(lines) > 2:
-            lines = [lines[0], " ".join(lines[1:])]
-        for ln in lines:
-            d.text((tx, ty), ellipsize(d, ln, f_title, tw), font=f_title, fill=FG, anchor="lt")
-            ty += int(30 * s)
-        ty += int(4 * s)
-        d.text((tx, ty), ellipsize(d, item["subtitle"], font(FONT_REGULAR, int(17 * s)), tw),
-               font=font(FONT_REGULAR, int(17 * s)), fill=FG, anchor="lt")
-        ty += int(24 * s)
-        d.text((tx, ty), ellipsize(d, item["album"], font(FONT_REGULAR, int(14 * s)), tw),
-               font=font(FONT_REGULAR, int(14 * s)), fill=DIM, anchor="lt")
-
-        # Progress bar
-        prog = self._progress(item)
-        by = h - pad - int(22 * s)
-        bh = max(3, int(5 * s))
-        d.rounded_rectangle((pad, by, w - pad, by + bh), radius=bh // 2, fill=TRACK)
-        fill_w = (w - 2 * pad) * prog / item["duration"]
-        if fill_w > bh:
-            d.rounded_rectangle((pad, by, pad + fill_w, by + bh), radius=bh // 2, fill=GREEN)
-
-        def mmss(ms):
-            sec = int(ms / 1000)
-            return f"{sec // 60}:{sec % 60:02d}"
-
-        f_time = font(FONT_REGULAR, int(12 * s))
-        d.text((pad, by + int(10 * s)), mmss(prog), font=f_time, fill=DIM, anchor="lt")
-        d.text((w - pad, by + int(10 * s)), mmss(item["duration"]), font=f_time, fill=DIM, anchor="rt")
-        return img
