@@ -29,7 +29,7 @@ except Exception:
 
 ICON_PATH = MAIN_DIRECTORY / "res/icons/app/64.png"
 PREVIEW_MAX = (400, 300)
-ORIENTATIONS = {"landscape": "Paisagem", "portrait": "Retrato"}
+ORIENTATIONS = {"landscape": "Landscape", "portrait": "Portrait"}
 
 
 class HubWindow:
@@ -71,12 +71,12 @@ class HubWindow:
         # Left: live preview + status
         left = ttk.Frame(main)
         left.grid(row=0, column=0, sticky="n", padx=(0, 16))
-        ttk.Label(left, text="Prévia da tela", font=("Segoe UI", 11, "bold")).grid(sticky="w", pady=(0, 6))
+        ttk.Label(left, text="Screen preview", font=("Segoe UI", 11, "bold")).grid(sticky="w", pady=(0, 6))
         self.preview_label = ttk.Label(left)
         self.preview_label.grid(sticky="w")
         self.status_var = tk.StringVar()
         ttk.Label(left, textvariable=self.status_var, wraplength=PREVIEW_MAX[0]).grid(sticky="w", pady=(8, 0))
-        ttk.Button(left, text="Próxima tela ▶", command=self.engine.next_screen).grid(sticky="w", pady=(8, 0))
+        ttk.Button(left, text="Next screen ▶", command=self.engine.next_screen).grid(sticky="w", pady=(8, 0))
 
         # Right: settings in tabs
         right = ttk.Frame(main)
@@ -93,27 +93,27 @@ class HubWindow:
         buttons.grid(sticky="e", pady=(12, 0))
         self.saved_var = tk.StringVar()
         ttk.Label(buttons, textvariable=self.saved_var).grid(row=0, column=0, padx=8)
-        ttk.Button(buttons, text="Aplicar", style="Accent.TButton", command=self.apply).grid(row=0, column=1)
+        ttk.Button(buttons, text="Apply", style="Accent.TButton", command=self.apply).grid(row=0, column=1)
 
     def _build_show_tab(self):
         tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="Exibição")
+        self.notebook.add(tab, text="Screens")
 
-        mode_box = ttk.LabelFrame(tab, text="O que mostrar", padding=10)
+        mode_box = ttk.LabelFrame(tab, text="What to show", padding=10)
         mode_box.grid(sticky="ew")
         self.mode_var = tk.StringVar()
         self.fixed_var = tk.StringVar()
-        # Changes in this tab are applied immediately (no need to click "Aplicar")
-        ttk.Radiobutton(mode_box, text="Uma tela fixa:", variable=self.mode_var, value="fixed",
+        # Changes in this tab are applied immediately (no need to click "Apply")
+        ttk.Radiobutton(mode_box, text="One fixed screen:", variable=self.mode_var, value="fixed",
                         command=self.apply).grid(row=0, column=0, sticky="w")
         fixed = ttk.Combobox(mode_box, textvariable=self.fixed_var, state="readonly", width=18,
                              values=[s.name for s in self.screens.values()])
         fixed.grid(row=0, column=1, sticky="w", padx=6)
         fixed.bind("<<ComboboxSelected>>", lambda e: (self.mode_var.set("fixed"), self.apply()))
-        ttk.Radiobutton(mode_box, text="Rotação entre as telas marcadas abaixo", variable=self.mode_var,
+        ttk.Radiobutton(mode_box, text="Rotate between the screens checked below", variable=self.mode_var,
                         value="rotate", command=self.apply).grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
-        self.rot_box = ttk.LabelFrame(tab, text="Rotação", padding=10)
+        self.rot_box = ttk.LabelFrame(tab, text="Rotation", padding=10)
         self.rot_box.grid(sticky="ew", pady=(10, 0))
         self.rot_rows = []  # [(screen_id, BooleanVar, IntVar)]
 
@@ -123,22 +123,22 @@ class HubWindow:
         self.rev_var, self.port_var = tk.StringVar(), tk.StringVar()
         self.orient_var, self.bright_var = tk.StringVar(), tk.IntVar()
         self.width_var, self.height_var = tk.IntVar(), tk.IntVar()
-        ttk.Label(disp, text="Revisão").grid(row=0, column=0, sticky="w")
+        ttk.Label(disp, text="Revision").grid(row=0, column=0, sticky="w")
         ttk.Combobox(disp, textvariable=self.rev_var, values=REVISIONS, state="readonly", width=10).grid(
             row=0, column=1, sticky="w", padx=6, pady=4)
-        ttk.Label(disp, text="Porta").grid(row=1, column=0, sticky="w")
+        ttk.Label(disp, text="Port").grid(row=1, column=0, sticky="w")
         self.port_combo = ttk.Combobox(disp, textvariable=self.port_var, width=10, postcommand=self._refresh_ports)
         self.port_combo.grid(row=1, column=1, sticky="w", padx=6, pady=4)
-        ttk.Label(disp, text="Orientação").grid(row=2, column=0, sticky="w")
+        ttk.Label(disp, text="Orientation").grid(row=2, column=0, sticky="w")
         ttk.Combobox(disp, textvariable=self.orient_var, values=list(ORIENTATIONS.values()), state="readonly",
                      width=10).grid(row=2, column=1, sticky="w", padx=6, pady=4)
-        ttk.Label(disp, text="Tamanho (retrato)").grid(row=3, column=0, sticky="w")
+        ttk.Label(disp, text="Size (portrait)").grid(row=3, column=0, sticky="w")
         size = ttk.Frame(disp)
         size.grid(row=3, column=1, sticky="w", padx=6, pady=4)
         ttk.Spinbox(size, from_=80, to=2000, textvariable=self.width_var, width=5).grid(row=0, column=0)
         ttk.Label(size, text="×").grid(row=0, column=1, padx=4)
         ttk.Spinbox(size, from_=80, to=2000, textvariable=self.height_var, width=5).grid(row=0, column=2)
-        ttk.Label(disp, text="Brilho").grid(row=4, column=0, sticky="w")
+        ttk.Label(disp, text="Brightness").grid(row=4, column=0, sticky="w")
         bright = ttk.Frame(disp)
         bright.grid(row=4, column=1, sticky="w", padx=6, pady=4)
         ttk.Scale(bright, from_=0, to=100, variable=self.bright_var, length=200,
@@ -199,7 +199,7 @@ class HubWindow:
                 row=i, column=0, sticky="w")
             ttk.Spinbox(self.rot_box, from_=5, to=3600, increment=5, textvariable=seconds, width=6).grid(
                 row=i, column=1, padx=6, pady=2)
-            ttk.Label(self.rot_box, text="segundos").grid(row=i, column=2, sticky="w")
+            ttk.Label(self.rot_box, text="seconds").grid(row=i, column=2, sticky="w")
             ttk.Button(self.rot_box, text="↑", width=2, command=lambda k=i: self._move(k, -1)).grid(
                 row=i, column=3, padx=(8, 2))
             ttk.Button(self.rot_box, text="↓", width=2, command=lambda k=i: self._move(k, 1)).grid(row=i, column=4)
@@ -221,7 +221,7 @@ class HubWindow:
             high = self.rev_var.get() == "A" and self.bright_var.get() > 50
         except tk.TclError:
             high = False
-        self.bright_warn.configure(text="⚠ Revisão A esquenta com brilho acima de 50%" if high else "")
+        self.bright_warn.configure(text="⚠ Revision A runs hot with brightness above 50%" if high else "")
 
     def _titlebar(self, dark):
         if platform.system() != "Windows":
@@ -240,7 +240,7 @@ class HubWindow:
         d = cfg["display"]
         self.rev_var.set(d["revision"])
         self.port_var.set(d["com_port"])
-        self.orient_var.set(ORIENTATIONS.get(d["orientation"], "Paisagem"))
+        self.orient_var.set(ORIENTATIONS.get(d["orientation"], "Landscape"))
         self.bright_var.set(int(d["brightness"]))
         self.width_var.set(int(d["width"]))
         self.height_var.set(int(d["height"]))
@@ -284,7 +284,7 @@ class HubWindow:
 
     def apply(self):
         self._set_config(self._read_vars())
-        self.saved_var.set("Salvo ✓")
+        self.saved_var.set("Saved ✓")
         self.root.after(2500, lambda: self.saved_var.set(""))
 
     def _set_config(self, cfg):
@@ -335,11 +335,11 @@ class HubWindow:
         def is_mode(mode):
             return lambda item: self.engine.get_config()["mode"] == mode
 
-        items = [pystray.MenuItem("Abrir Screen Hub", run(self.show), default=True), pystray.Menu.SEPARATOR]
+        items = [pystray.MenuItem("Open Screen Hub", run(self.show), default=True), pystray.Menu.SEPARATOR]
         for sid, screen in self.screens.items():
             items.append(pystray.MenuItem(screen.name, run(lambda s=sid: set_mode("fixed", s)),
                                           checked=is_fixed(sid), radio=True))
-        items += [pystray.MenuItem("Rotação automática", run(lambda: set_mode("rotate")),
+        items += [pystray.MenuItem("Automatic rotation", run(lambda: set_mode("rotate")),
                                    checked=is_mode("rotate"), radio=True),
                   pystray.Menu.SEPARATOR]
         for sid, screen in self.screens.items():
@@ -348,8 +348,8 @@ class HubWindow:
                        for aid, label in screen.actions]
                 items.append(pystray.MenuItem(screen.name, pystray.Menu(*sub)))
         items += [pystray.Menu.SEPARATOR,
-                  pystray.MenuItem("Próxima tela", run(self.engine.next_screen)),
-                  pystray.MenuItem("Sair", run(self.quit))]
+                  pystray.MenuItem("Next screen", run(self.engine.next_screen)),
+                  pystray.MenuItem("Quit", run(self.quit))]
         try:
             icon = pystray.Icon("screen-hub", Image.open(ICON_PATH), "Screen Hub", menu=pystray.Menu(*items))
             if platform.system() == "Darwin":

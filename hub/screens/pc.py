@@ -59,7 +59,7 @@ def mix(color, bg, k):
 
 class PcScreen(Screen):
     id = "pc"
-    name = "Monitor do PC"
+    name = "PC monitor"
     refresh_s = 2
 
     def __init__(self):
@@ -103,7 +103,7 @@ class PcScreen(Screen):
                 "cpu_hist": list(self.cpu_hist), "gpu_hist": list(self.gpu_hist)}
 
     def describe_error(self, e):
-        return "Erro ao ler sensores"
+        return "Failed to read sensors"
 
     # ------------------------------------------------------------ rendering
     @staticmethod
@@ -155,7 +155,7 @@ class PcScreen(Screen):
         pad = int(8 * s)
         data = self.data
         if not data:
-            d.text((w // 2, h // 2), self.error or "Lendo sensores...", font=font(FONT_BOLD, int(20 * s)), fill=DIM,
+            d.text((w // 2, h // 2), self.error or "Reading sensors...", font=font(FONT_BOLD, int(20 * s)), fill=DIM,
                    anchor="mm")
             return img
 
@@ -172,10 +172,10 @@ class PcScreen(Screen):
             vram_pct = 100 * gpu["vram_used"] / gpu["vram_total"] if gpu["vram_total"] else 0
             small.append(("VRAM", f"{vram_pct:.0f}%", f"{gpu['vram_used'] / 1024:.1f} / {gpu['vram_total'] / 1024:.1f} GB",
                           vram_pct, CYAN))
-        small.append(("DISCO", f"{data['disk_pct']:.0f}%",
+        small.append(("DISK", f"{data['disk_pct']:.0f}%",
                       f"{human_bytes(data['disk_used'], '')} / {human_bytes(data['disk_total'])}", data["disk_pct"],
                       ORANGE))
-        small.append(("REDE", human_bytes(data["down"], "B/s"), f"upload {human_bytes(data['up'], 'B/s')}", None, CYAN))
+        small.append(("NETWORK", human_bytes(data["down"], "B/s"), f"upload {human_bytes(data['up'], 'B/s')}", None, CYAN))
 
         landscape = w >= h
         if landscape:  # big tiles side by side on top, small tiles in a row below

@@ -63,7 +63,9 @@ def get_token() -> str:
             pass
     if not token and shutil.which("gh"):
         try:
-            token = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=10).stdout.strip()
+            kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if platform.system() == "Windows" else {}
+            token = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=10,
+                                   **kwargs).stdout.strip()
         except Exception:
             pass
     return token
@@ -173,13 +175,13 @@ class GitHubScreen(Screen):
 
     def describe_error(self, e):
         if isinstance(e, TokenMissing):
-            return "Defina a variável GITHUB_TOKEN"
+            return "Set the GITHUB_TOKEN variable"
         if isinstance(e, requests.HTTPError):
             code = e.response.status_code
-            return "Token inválido ou expirado" if code == 401 else f"Erro HTTP {code}"
+            return "Invalid or expired token" if code == 401 else f"HTTP error {code}"
         if isinstance(e, requests.RequestException):
-            return "Sem conexão"
-        return "Erro ao ler o GitHub"
+            return "No connection"
+        return "Failed to read GitHub"
 
     def led_color(self):
         if not self.data:
@@ -207,7 +209,7 @@ class GitHubScreen(Screen):
 
         if not data:
             f_msg = font(FONT_BOLD, int(18 * s))
-            msg = self.error or "Carregando..."
+            msg = self.error or "Loading..."
             d.text((w // 2, h // 2), ellipsize(d, msg, f_msg, w - 2 * pad), font=f_msg,
                    fill=RED if self.error else DIM, anchor="mm")
             return img
@@ -215,10 +217,10 @@ class GitHubScreen(Screen):
         # Stat tiles
         failing = sum(1 for p in data["mine"] if p["ci"] in ("FAILURE", "ERROR"))
         notif = data["notifications"]
-        tiles = [("MEUS PRS", str(data["mine_count"]), BLUE),
-                 ("CI FALHANDO", str(failing), RED if failing else GREEN),
+        tiles = [("MY PRS", str(data["mine_count"]), BLUE),
+                 ("CI FAILING", str(failing), RED if failing else GREEN),
                  ("REVIEWS", str(data["review_count"]), PURPLE if data["review_count"] else DIM),
-                 ("NOTIFICAÇÕES", notif if notif is not None else "?", YELLOW if notif not in (None, "0") else DIM)]
+                 ("NOTIFICATIONS", notif if notif is not None else "?", YELLOW if notif not in (None, "0") else DIM)]
         ty = pad + int(28 * s)
         th = int(62 * s)
         gap = int(6 * s)
@@ -240,7 +242,7 @@ class GitHubScreen(Screen):
         f_pr = font(FONT_REGULAR, int(15 * s))
         f_tag = font(FONT_BOLD, int(10 * s))
         if not prs:
-            d.text((w // 2, (y + h) // 2), "Nenhum PR aberto", font=font(FONT_REGULAR, int(16 * s)), fill=DIM,
+            d.text((w // 2, (y + h) // 2), "No open PRs", font=font(FONT_REGULAR, int(16 * s)), fill=DIM,
                    anchor="mm")
         for p in prs:
             if y + row_h > h - pad // 2:
@@ -256,9 +258,9 @@ class GitHubScreen(Screen):
             elif p["draft"]:
                 tag, tag_color = "DRAFT", DIM
             elif p["decision"] == "APPROVED":
-                tag, tag_color = "APROVADO", GREEN
+                tag, tag_color = "APPROVED", GREEN
             elif p["decision"] == "CHANGES_REQUESTED":
-                tag, tag_color = "MUDANÇAS", RED
+                tag, tag_color = "CHANGES", RED
             if tag:
                 tw_tag = d.textlength(tag, font=f_tag) + int(10 * s)
                 d.rounded_rectangle((right - tw_tag, cy - int(8 * s), right, cy + int(8 * s)), radius=int(4 * s),

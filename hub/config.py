@@ -3,14 +3,14 @@
 # Screen Hub settings, stored in hub-config.yaml (created on first save).
 
 import copy
-from pathlib import Path
 
 import yaml
 
+from hub.paths import DATA_DIRECTORY, RESOURCE_DIRECTORY
 from library.log import logger
 
-MAIN_DIRECTORY = Path(__file__).parent.parent.resolve()
-HUB_CONFIG_FILE = MAIN_DIRECTORY / "hub-config.yaml"
+MAIN_DIRECTORY = RESOURCE_DIRECTORY  # bundled resources (res/)
+HUB_CONFIG_FILE = DATA_DIRECTORY / "hub-config.yaml"
 
 MODES = ("fixed", "rotate")  # one screen / rotation between screens
 DEFAULT_ROTATION_S = 30

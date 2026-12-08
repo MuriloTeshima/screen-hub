@@ -19,7 +19,7 @@ BREAK = (70, 200, 130)
 LONG_BREAK = (90, 160, 255)
 PAUSED = (230, 180, 60)
 
-PHASES = {"focus": ("FOCO", FOCUS), "short": ("PAUSA", BREAK), "long": ("PAUSA LONGA", LONG_BREAK)}
+PHASES = {"focus": ("FOCUS", FOCUS), "short": ("BREAK", BREAK), "long": ("LONG BREAK", LONG_BREAK)}
 
 
 class PomodoroScreen(Screen):
@@ -27,13 +27,13 @@ class PomodoroScreen(Screen):
     name = "Pomodoro"
     refresh_s = 3600  # no data to fetch
     rotation_default = False
-    fields = [Field("focus_min", "Foco (minutos)", "int", 25),
-              Field("short_min", "Pausa curta (minutos)", "int", 5),
-              Field("long_min", "Pausa longa (minutos)", "int", 15),
-              Field("long_every", "Pausa longa a cada N focos", "int", 4),
-              Field("takeover", "Mostrar na tela enquanto estiver rodando", "bool", True)]
-    actions = [("toggle", "Iniciar / Pausar"), ("skip", "Pular etapa"), ("reset", "Reiniciar")]
-    help_text = "Também dá para controlar pelo menu do ícone na bandeja."
+    fields = [Field("focus_min", "Focus (minutes)", "int", 25),
+              Field("short_min", "Short break (minutes)", "int", 5),
+              Field("long_min", "Long break (minutes)", "int", 15),
+              Field("long_every", "Long break every N focus sessions", "int", 4),
+              Field("takeover", "Show on the display while running", "bool", True)]
+    actions = [("toggle", "Start / Pause"), ("skip", "Skip phase"), ("reset", "Reset")]
+    help_text = "It can also be controlled from the tray icon menu."
 
     def __init__(self):
         super().__init__()
@@ -106,8 +106,8 @@ class PomodoroScreen(Screen):
 
     def status_line(self):
         left = int(self._left())
-        state = "rodando" if self.running else "pausado"
-        return f"{PHASES[self.phase][0].capitalize()} · {left // 60:02d}:{left % 60:02d} · {state} · {self.done} foco(s) concluído(s)"
+        state = "running" if self.running else "paused"
+        return f"{PHASES[self.phase][0].capitalize()} · {left // 60:02d}:{left % 60:02d} · {state} · {self.done} focus session(s) completed"
 
     def render(self, w, h):
         img = Image.new("RGB", (w, h), BG)
@@ -133,7 +133,7 @@ class PomodoroScreen(Screen):
         d.text((cx, cy - int(52 * s)), label, font=font(FONT_BOLD, int(20 * s)), fill=color, anchor="mm")
         d.text((cx, cy + int(4 * s)), f"{secs // 60:02d}:{secs % 60:02d}", font=font(FONT_MONO, int(62 * s)), fill=FG,
                anchor="mm")
-        d.text((cx, cy + int(50 * s)), "rodando" if self.running else "pausado",
+        d.text((cx, cy + int(50 * s)), "running" if self.running else "paused",
                font=font(FONT_REGULAR, int(15 * s)), fill=DIM if self.running else PAUSED, anchor="mm")
 
         # Completed sessions in the current cycle (dots)
@@ -152,6 +152,6 @@ class PomodoroScreen(Screen):
 
         # Corner info
         d.text((int(12 * s), int(12 * s)), "POMODORO", font=font(FONT_BOLD, int(14 * s)), fill=DIM, anchor="lt")
-        d.text((w - int(12 * s), int(12 * s)), f"{self.done} foco(s)", font=font(FONT_REGULAR, int(14 * s)), fill=DIM,
+        d.text((w - int(12 * s), int(12 * s)), f"{self.done} completed", font=font(FONT_REGULAR, int(14 * s)), fill=DIM,
                anchor="rt")
         return img

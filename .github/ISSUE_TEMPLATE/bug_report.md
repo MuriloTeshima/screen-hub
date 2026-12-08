@@ -1,27 +1,28 @@
 ---
-name: Bug
-about: Algo não funciona como deveria
+name: Bug report
+about: Something does not work as it should
 labels: bug
 ---
 
-## O que aconteceu
+## What happened
 
-## O que era esperado
+## What you expected
 
-## Como reproduzir
+## Steps to reproduce
 
 1.
 
-## Ambiente
+## Environment
 
-- Sistema operacional:
-- Versão do Python:
-- Revisão da tela (A, B, C, D, TUR_USB, WEACT, SIMU):
-- Tela do hub afetada (Relógio, Bitcoin, GitHub, PC, Spotify, Pomodoro):
+- Operating system:
+- Screen Hub version (installer / portable / from source):
+- Python version (when running from source):
+- Display revision (A, B, C, D, TUR_USB, WEACT, SIMU):
+- Screen affected (Clock, Bitcoin, GitHub, PC, Spotify, Pomodoro):
 
 ## Log
 
-Trecho relevante do `log.log` (remova tokens e dados pessoais):
+Relevant part of `log.log` (remove tokens and personal data):
 
 ```text
 ```

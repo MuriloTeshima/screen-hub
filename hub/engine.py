@@ -44,18 +44,18 @@ def open_lcd(display: dict):
     rev = display["revision"]
     cls = LCD_CLASSES.get(rev)
     if cls is None:
-        raise LcdError(f"Revisão desconhecida: {rev}")
+        raise LcdError(f"Unknown revision: {rev}")
     port = display["com_port"]
 
     # The library exits the whole program when the port cannot be opened: check it first
     if rev not in ("SIMU", "TUR_USB"):
         real_port = cls.auto_detect_com_port() if port == "AUTO" else port
         if not real_port:
-            raise LcdError("Tela não encontrada (verifique o cabo ou escolha a porta)")
+            raise LcdError("Display not found (check the cable or choose the port)")
         try:
             serial.Serial(real_port, 115200, timeout=1, rtscts=True).close()
         except Exception:
-            raise LcdError(f"Não foi possível abrir {real_port} (em uso por outro programa?)")
+            raise LcdError(f"Could not open {real_port} (in use by another program?)")
 
     try:
         if rev == "SIMU":
@@ -68,7 +68,7 @@ def open_lcd(display: dict):
         lcd.SetOrientation(
             orientation=Orientation.PORTRAIT if display["orientation"] == "portrait" else Orientation.LANDSCAPE)
     except BaseException as e:  # the library may raise SystemExit
-        raise LcdError(f"Erro ao iniciar a tela: {e}")
+        raise LcdError(f"Failed to start the display: {e}")
     return lcd
 
 
@@ -144,17 +144,17 @@ class Engine:
         parts = []
         takeover = self._takeover_id()
         if takeover:
-            parts.append(f"Mostrando: {self.screens[takeover].name} (em andamento)")
+            parts.append(f"Showing: {self.screens[takeover].name} (in progress)")
         elif self.current in self.screens:
-            parts.append(f"Mostrando: {self.screens[self.current].name}")
+            parts.append(f"Showing: {self.screens[self.current].name}")
             if cfg["mode"] == "rotate" and self.switch_at:
-                parts.append(f"troca em {max(0, int(self.switch_at - time.monotonic()))} s")
+                parts.append(f"switches in {max(0, int(self.switch_at - time.monotonic()))} s")
         elif self.current is None:
-            parts.append("Nenhuma tela selecionada")
+            parts.append("No screen selected")
         if self.lcd_error:
             parts.append(f"⚠ {self.lcd_error}")
         elif self.lcd is None:
-            parts.append("Conectando à tela...")
+            parts.append("Connecting to the display...")
         return "  ·  ".join(parts)
 
     # ------------------------------------------------------------ background threads
@@ -259,7 +259,7 @@ class Engine:
                 self.led = led
         except Exception as e:
             logger.warning(f"Lost connection with the display: {e}")
-            self.lcd_error = "Conexão com a tela perdida"
+            self.lcd_error = "Connection to the display lost"
             self._close_lcd()
             self.next_lcd_try = time.monotonic() + LCD_RETRY_S
             with self.lock:

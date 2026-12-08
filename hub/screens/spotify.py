@@ -4,7 +4,7 @@
 #
 # Setup (once): create an app at https://developer.spotify.com/dashboard with the redirect URI
 # http://127.0.0.1:8888/callback (Web API), copy its Client ID in the Spotify tab of the window and click
-# "Conectar conta". Login uses the PKCE flow (no client secret). The refresh token is saved in
+# "Connect account". Login uses the PKCE flow (no client secret). The refresh token is saved in
 # spotify-token.json (not versioned).
 
 import base64
@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import requests
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
-from hub.config import MAIN_DIRECTORY
+from hub.paths import DATA_DIRECTORY
 from hub.screens.base import Screen, Field, font, ellipsize, FONT_BOLD, FONT_REGULAR
 from library.log import logger
 
@@ -31,7 +31,7 @@ SCOPES = "user-read-currently-playing user-read-playback-state"
 AUTH_URL = "https://accounts.spotify.com/authorize"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 PLAYER_URL = "https://api.spotify.com/v1/me/player/currently-playing"
-TOKEN_FILE = MAIN_DIRECTORY / "spotify-token.json"
+TOKEN_FILE = DATA_DIRECTORY / "spotify-token.json"
 LOGIN_TIMEOUT_S = 180
 
 BG = (12, 12, 14)
@@ -55,7 +55,7 @@ class _CallbackHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
-        msg = "Spotify conectado! Pode fechar esta aba." if ok else "Falha ao conectar o Spotify. Tente de novo."
+        msg = "Spotify connected! You can close this tab." if ok else "Could not connect Spotify. Please try again."
         self.wfile.write(f"<html><body style='font-family:sans-serif'><h2>{msg}</h2></body></html>".encode())
 
     def log_message(self, *args):
@@ -67,11 +67,11 @@ class SpotifyScreen(Screen):
     name = "Spotify"
     refresh_s = 3
     rotation_default = False
-    fields = [Field("client_id", "Client ID do app Spotify", "str", "")]
-    actions = [("connect", "Conectar conta"), ("disconnect", "Desconectar")]
-    help_text = ("1. Crie um app em developer.spotify.com/dashboard (marque Web API).\n"
-                 f"2. Em Redirect URIs, adicione: {REDIRECT_URI}\n"
-                 "3. Copie o Client ID para o campo acima, clique em Aplicar e depois em Conectar conta.")
+    fields = [Field("client_id", "Spotify app Client ID", "str", "")]
+    actions = [("connect", "Connect account"), ("disconnect", "Disconnect")]
+    help_text = ("1. Create an app at developer.spotify.com/dashboard (check Web API).\n"
+                 f"2. In Redirect URIs, add: {REDIRECT_URI}\n"
+                 "3. Copy the Client ID into the field above, click Apply, then Connect account.")
 
     def __init__(self):
         super().__init__()
@@ -98,7 +98,7 @@ class SpotifyScreen(Screen):
     def _token_request(self, data):
         r = self.session.post(TOKEN_URL, data=data, timeout=10)
         if r.status_code == 400:
-            raise NotConnected(r.json().get("error_description", "login inválido"))
+            raise NotConnected(r.json().get("error_description", "invalid login"))
         r.raise_for_status()
         tok = r.json()
         self.access_token = tok["access_token"]
@@ -117,7 +117,7 @@ class SpotifyScreen(Screen):
     def _login(self):
         client_id = str(self.settings["client_id"]).strip()
         if not client_id:
-            self.login_state = "Preencha o Client ID e clique em Aplicar antes de conectar"
+            self.login_state = "Fill in the Client ID and click Apply before connecting"
             return
         verifier = secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
@@ -128,11 +128,11 @@ class SpotifyScreen(Screen):
         try:
             server = HTTPServer(("127.0.0.1", REDIRECT_PORT), _CallbackHandler)
         except OSError:
-            self.login_state = f"Porta {REDIRECT_PORT} em uso, feche o outro programa e tente de novo"
+            self.login_state = f"Port {REDIRECT_PORT} is in use, close the other program and try again"
             return
         server.timeout = 1
         _CallbackHandler.result = None
-        self.login_state = "Aguardando login no navegador..."
+        self.login_state = "Waiting for the login in the browser..."
         webbrowser.open(url)
         deadline = time.monotonic() + LOGIN_TIMEOUT_S
         try:
@@ -143,18 +143,18 @@ class SpotifyScreen(Screen):
 
         result = _CallbackHandler.result
         if not result:
-            self.login_state = "Tempo esgotado, tente de novo"
+            self.login_state = "Timed out, please try again"
         elif result.get("state") != state or "code" not in result:
-            self.login_state = f"Login recusado: {result.get('error', 'resposta inválida')}"
+            self.login_state = f"Login refused: {result.get('error', 'invalid response')}"
         else:
             try:
                 self._token_request({"grant_type": "authorization_code", "code": result["code"],
                                      "redirect_uri": REDIRECT_URI, "client_id": client_id,
                                      "code_verifier": verifier})
-                self.login_state = "Conectado ✓"
+                self.login_state = "Connected ✓"
             except Exception as e:
                 logger.warning(f"Spotify token exchange failed: {e}")
-                self.login_state = f"Falha ao obter o token: {e}"
+                self.login_state = f"Could not get the token: {e}"
         self.version += 1
 
     def run_action(self, action_id):
@@ -167,7 +167,7 @@ class SpotifyScreen(Screen):
             except OSError:
                 pass
             self.data = None
-            self.login_state = "Desconectado"
+            self.login_state = "Disconnected"
             self.version += 1
 
     def on_settings_changed(self, old):
@@ -176,7 +176,7 @@ class SpotifyScreen(Screen):
     def status_line(self):
         if self.login_state:
             return self.login_state
-        return "Conectado" if self.refresh_token else "Não conectado"
+        return "Connected" if self.refresh_token else "Not connected"
 
     # ------------------------------------------------------------ data
     def fetch(self):
@@ -185,7 +185,7 @@ class SpotifyScreen(Screen):
                              headers={"Authorization": f"Bearer {self.access_token}"}, timeout=8)
         if r.status_code == 401:
             self.access_token = None
-            raise NotConnected("sessão expirada")
+            raise NotConnected("session expired")
         if r.status_code == 204 or not r.content:
             self.fetched_at = time.monotonic()
             return {"item": None}
@@ -218,7 +218,7 @@ class SpotifyScreen(Screen):
 
     def describe_error(self, e):
         if isinstance(e, NotConnected):
-            return "Conecte sua conta na aba Spotify"
+            return "Connect your account in the Spotify tab"
         return super().describe_error(e)
 
     def _progress(self, item):
@@ -245,7 +245,7 @@ class SpotifyScreen(Screen):
             d = ImageDraw.Draw(img)
             d.ellipse((w // 2 - int(30 * s), h // 2 - int(70 * s), w // 2 + int(30 * s), h // 2 - int(10 * s)),
                       fill=GREEN)
-            msg = self.error or ("Nada tocando" if self.data else "Carregando...")
+            msg = self.error or ("Nothing playing" if self.data else "Loading...")
             f = font(FONT_BOLD, int(20 * s))
             d.text((w // 2, h // 2 + int(25 * s)), ellipsize(d, msg, f, w - 20), font=f, fill=DIM, anchor="mm")
             return img
@@ -278,7 +278,7 @@ class SpotifyScreen(Screen):
             tx, ty, tw = ax + art_size + int(16 * s), ay + int(8 * s), w - (ax + art_size + int(16 * s)) - pad
         else:
             tx, ty, tw = pad, ay + art_size + int(14 * s), w - 2 * pad
-        d.text((tx, ty), "TOCANDO AGORA" if item["playing"] else "PAUSADO", font=font(FONT_BOLD, int(12 * s)),
+        d.text((tx, ty), "NOW PLAYING" if item["playing"] else "PAUSED", font=font(FONT_BOLD, int(12 * s)),
                fill=GREEN if item["playing"] else DIM, anchor="lt")
         ty += int(24 * s)
         f_title = font(FONT_BOLD, int(24 * s))

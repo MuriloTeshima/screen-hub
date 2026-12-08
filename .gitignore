@@ -12,3 +12,7 @@ spotify-token.json
 log.log
 screencap.png
 tmp
+
+# Packaging
+build/
+dist/

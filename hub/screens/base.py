@@ -81,7 +81,7 @@ class Screen:
         return None
 
     def describe_error(self, e: Exception) -> str:
-        return "Sem conexão"
+        return "No connection"
 
     def frame_key(self):
         """Value that changes when the screen must be redrawn without new data (e.g. the clock minute)."""

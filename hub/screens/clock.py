@@ -29,28 +29,28 @@ RAIN = (88, 166, 255)
 BOLT = (255, 214, 0)
 ACCENT = (110, 190, 255)
 
-WEEKDAYS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
-MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
-          "novembro", "dezembro"]
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December"]
 
 
 def describe(code: int) -> str:
     if code == 0:
-        return "Céu limpo"
+        return "Clear sky"
     if code in (1, 2):
-        return "Parcialmente nublado"
+        return "Partly cloudy"
     if code == 3:
-        return "Nublado"
+        return "Overcast"
     if code in (45, 48):
-        return "Neblina"
+        return "Fog"
     if 51 <= code <= 57:
-        return "Garoa"
+        return "Drizzle"
     if 61 <= code <= 67 or 80 <= code <= 82:
-        return "Chuva"
+        return "Rain"
     if 71 <= code <= 77 or code in (85, 86):
-        return "Neve"
+        return "Snow"
     if code >= 95:
-        return "Tempestade"
+        return "Thunderstorm"
     return "—"
 
 
@@ -114,10 +114,10 @@ def draw_weather_icon(d, cx, cy, s, code, is_day, bg):
 
 class ClockScreen(Screen):
     id = "clock"
-    name = "Relógio + clima"
+    name = "Clock + weather"
     refresh_s = 15 * 60
-    fields = [Field("city", "Cidade", "str", "São Paulo")]
-    help_text = "Digite o nome da cidade (ex.: Campinas, Rio de Janeiro, Lisboa). Clima por Open-Meteo."
+    fields = [Field("city", "City", "str", "São Paulo")]
+    help_text = "Type the city name (e.g. São Paulo, Lisbon, New York). Weather by Open-Meteo."
 
     def __init__(self):
         super().__init__()
@@ -131,13 +131,13 @@ class ClockScreen(Screen):
     def _geocode(self):
         city = str(self.settings["city"]).strip()
         if not city:
-            raise LookupError("Defina a cidade na aba Relógio + clima")
+            raise LookupError("Set the city in the Clock + weather tab")
         if self.place is None or self.place["query"] != city:
-            r = self.session.get(GEOCODING_API, params={"name": city, "count": 1, "language": "pt"}, timeout=10)
+            r = self.session.get(GEOCODING_API, params={"name": city, "count": 1, "language": "en"}, timeout=10)
             r.raise_for_status()
             results = r.json().get("results")
             if not results:
-                raise LookupError(f"Cidade não encontrada: {city}")
+                raise LookupError(f"City not found: {city}")
             res = results[0]
             self.place = {"query": city, "name": res["name"], "lat": res["latitude"], "lon": res["longitude"],
                           "region": res.get("admin1", "")}
@@ -160,7 +160,7 @@ class ClockScreen(Screen):
 
     def status_line(self):
         if self.place:
-            return f"Local: {self.place['name']}, {self.place['region']} ({self.place['lat']:.2f}, {self.place['lon']:.2f})"
+            return f"Location: {self.place['name']}, {self.place['region']} ({self.place['lat']:.2f}, {self.place['lon']:.2f})"
         return self.error or ""
 
     def frame_key(self):
@@ -177,11 +177,11 @@ class ClockScreen(Screen):
         # Clock + date (left)
         f_clock = font(FONT_MONO, int(78 * s))
         d.text((pad - int(4 * s), pad + int(66 * s)), now.strftime("%H:%M"), font=f_clock, fill=FG, anchor="ls")
-        date_txt = f"{WEEKDAYS[now.weekday()]}, {now.day} de {MONTHS[now.month - 1]}"
+        date_txt = f"{WEEKDAYS[now.weekday()]}, {MONTHS[now.month - 1]} {now.day}"
         d.text((pad, pad + int(92 * s)), date_txt, font=font(FONT_REGULAR, int(17 * s)), fill=DIM, anchor="lt")
 
         if not self.data:
-            msg = self.error or "Carregando clima..."
+            msg = self.error or "Loading weather..."
             f = font(FONT_BOLD, int(16 * s))
             d.text((w // 2, int(h * 0.75)), ellipsize(d, msg, f, w - 2 * pad), font=f,
                    fill=(235, 90, 90) if self.error else DIM, anchor="mm")
@@ -202,9 +202,9 @@ class ClockScreen(Screen):
 
         # Details line
         y = pad + int(124 * s)
-        details = (f"{describe(cur['weather_code'])}  ·  sensação {round(cur['apparent_temperature'])}°  ·  "
-                   f"umidade {cur['relative_humidity_2m']}%  ·  máx {round(daily['temperature_2m_max'][0])}° "
-                   f"mín {round(daily['temperature_2m_min'][0])}°")
+        details = (f"{describe(cur['weather_code'])}  ·  feels like {round(cur['apparent_temperature'])}°  ·  "
+                   f"humidity {cur['relative_humidity_2m']}%  ·  high {round(daily['temperature_2m_max'][0])}° "
+                   f"low {round(daily['temperature_2m_min'][0])}°")
         f_det = fit_font(d, details, FONT_REGULAR, int(15 * s), w - 2 * pad)
         d.text((pad, y), details, font=f_det, fill=FG, anchor="lt")
         y += int(26 * s)

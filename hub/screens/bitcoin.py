@@ -79,7 +79,7 @@ class BitcoinScreen(Screen):
                    anchor="rm")
 
         if not self.data:
-            d.text((w // 2, h // 2), "Carregando..." if online else self.error, font=font(FONT_BOLD, int(28 * s)),
+            d.text((w // 2, h // 2), "Loading..." if online else self.error, font=font(FONT_BOLD, int(28 * s)),
                    fill=DIM, anchor="mm")
             return img
 

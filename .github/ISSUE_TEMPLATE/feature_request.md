@@ -1,14 +1,14 @@
 ---
-name: Ideia ou tela nova
-about: Sugira uma tela nova ou uma melhoria
+name: Idea or new screen
+about: Suggest a new screen or an improvement
 labels: enhancement
 ---
 
-## O que você gostaria de ver
+## What you would like to see
 
-## Por quê
+## Why
 
-## Detalhes
+## Details
 
-Para uma tela nova: de onde vêm os dados (API, precisa de chave ou login?), de quanto em quanto tempo
-atualizar e, se tiver, um esboço do visual.
+For a new screen: where the data comes from (API, does it need a key or login?), how often it should
+refresh and, if you have one, a sketch of the layout.

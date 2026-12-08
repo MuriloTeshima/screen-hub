@@ -1,0 +1,79 @@
+name: Release
+
+# Builds the Windows installer and portable zip. A pushed tag vX.Y.Z (matching hub.__version__) publishes
+# them as a GitHub release; a manual run only uploads them as workflow artifacts.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt pyinstaller
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: |
+          version=$(python -c "from hub import __version__; print(__version__)")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match hub.__version__ ($version)"
+            exit 1
+          fi
+
+      - name: Build the app
+        run: pyinstaller --noconfirm packaging/screen-hub.spec
+
+      - name: Self-test the packaged app
+        shell: pwsh
+        run: |
+          $env:SCREEN_HUB_DATA_DIR = Join-Path $env:RUNNER_TEMP "screen-hub-data"
+          $p = Start-Process -FilePath "dist\screen-hub\screen-hub.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Self-test failed with exit code $($p.ExitCode)" }
+
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\screen-hub -DestinationPath "dist\screen-hub-${{ steps.version.outputs.version }}-windows-portable.zip"
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" packaging\screen-hub.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - name: Checksums
+        shell: bash
+        working-directory: dist
+        run: sha256sum screen-hub-*-windows-setup.exe screen-hub-*-windows-portable.zip > SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-hub-${{ steps.version.outputs.version }}-windows
+          path: |
+            dist/screen-hub-*-windows-setup.exe
+            dist/screen-hub-*-windows-portable.zip
+            dist/SHA256SUMS.txt
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/screen-hub-*-windows-setup.exe dist/screen-hub-*-windows-portable.zip dist/SHA256SUMS.txt \
+            --title "Screen Hub ${{ steps.version.outputs.version }}" --generate-notes

@@ -2,3 +2,5 @@
 #
 # Screen Hub: choose what is shown on the smart screen (custom screens like Bitcoin / GitHub, in fixed or
 # rotation mode) from a window and a tray icon.
+
+__version__ = "0.1.0"

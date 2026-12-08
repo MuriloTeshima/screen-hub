@@ -1,115 +1,134 @@
 # Screen Hub
 
-![Licença: GPL-3.0-or-later](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0--or--later-blue)
+![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
-![Windows, macOS e Linux](https://img.shields.io/badge/plataformas-Windows%20%7C%20macOS%20%7C%20Linux-555)
+![Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555)
 
-Telas customizadas para smart screens USB-C (Turing Smart Screen, XuanFang, Kipye, WeAct): relógio e clima,
-Bitcoin, GitHub, monitor do PC, Spotify e Pomodoro, fixas ou em rotação. Controlado por uma janela com
-prévia ao vivo e por um ícone na bandeja do sistema.
+Custom screens for USB-C smart screens (Turing Smart Screen, XuanFang, Kipye, WeAct): clock and weather,
+Bitcoin, GitHub, PC monitor, Spotify and Pomodoro, fixed or in rotation. Controlled from a window with a
+live preview and from a system tray icon.
 
 | | | |
 |:-:|:-:|:-:|
-| ![Relógio e clima](docs/screenshots/clock.png) | ![Bitcoin](docs/screenshots/bitcoin.png) | ![GitHub](docs/screenshots/github.png) |
-| Relógio + clima | Bitcoin | GitHub |
-| ![Monitor do PC](docs/screenshots/pc.png) | ![Spotify](docs/screenshots/spotify.png) | ![Pomodoro](docs/screenshots/pomodoro.png) |
-| Monitor do PC | Spotify | Pomodoro |
+| ![Clock and weather](docs/screenshots/clock.png) | ![Bitcoin](docs/screenshots/bitcoin.png) | ![GitHub](docs/screenshots/github.png) |
+| Clock + weather | Bitcoin | GitHub |
+| ![PC monitor](docs/screenshots/pc.png) | ![Spotify](docs/screenshots/spotify.png) | ![Pomodoro](docs/screenshots/pomodoro.png) |
+| PC monitor | Spotify | Pomodoro |
 
-## Recursos
+## Features
 
-- Seis telas prontas, desenhadas para qualquer resolução e orientação.
-- Modo fixo (uma tela) ou rotação, com tempo e ordem por tela.
-- Janela com prévia ao vivo e uma aba de configurações por tela; ícone na bandeja para o dia a dia.
-- O Pomodoro toma a tela enquanto roda e devolve quando termina.
-- Reconexão automática se a tela for desconectada.
-- Revisão `SIMU` para usar e desenvolver sem hardware.
-- Criar uma tela nova é um arquivo só (veja [Criar uma tela nova](#criar-uma-tela-nova)).
+- Six ready-made screens, drawn for any resolution and orientation.
+- Fixed mode (one screen) or rotation, with per-screen time and order.
+- Window with a live preview and one settings tab per screen; tray icon for everyday use.
+- The Pomodoro takes over the display while it runs and gives it back when it ends.
+- Automatic reconnection if the display is unplugged.
+- `SIMU` revision to use and develop without hardware.
+- Adding a screen takes a single file (see [Create a new screen](#create-a-new-screen)).
 
-## Instalação
+## Install
 
-Requer Python 3.10 ou mais novo (com tkinter, que já vem na instalação padrão do Windows e do macOS; no
-Linux pode ser o pacote `python3-tk`).
+### Windows (installer)
+
+Download `screen-hub-<version>-windows-setup.exe` from the
+[latest release](https://github.com/MuriloTeshima/screen-hub/releases/latest) and run it. It installs for
+the current user (no administrator rights needed) and can start Screen Hub in the tray when you sign in.
+Python is not required.
+
+- The installer is not code-signed, so Windows SmartScreen may warn: choose **More info** > **Run anyway**.
+- Prefer no installer? Download `screen-hub-<version>-windows-portable.zip`, extract it and run
+  `screen-hub.exe`.
+- Settings, the Spotify login and the log live in `%APPDATA%\Screen Hub` and are kept when you update or
+  uninstall.
+
+### From source (Windows, macOS, Linux)
+
+Requires Python 3.10 or newer with tkinter (included in the standard Windows and macOS installers; on
+Linux it may be the `python3-tk` package).
 
 ```bash
 git clone https://github.com/MuriloTeshima/screen-hub.git
 cd screen-hub
 pip install -r requirements.txt
+python screen-hub.py          # opens the window
+python screen-hub.py --tray   # starts hidden in the tray
 ```
 
-## Uso
+When running from source, settings are stored in `hub-config.yaml` in the project folder (local, not
+versioned).
 
-```bash
-python screen-hub.py          # abre a janela
-python screen-hub.py --tray   # começa escondido na bandeja
-```
+## Usage
 
-- Fechar a janela no X só esconde; para sair use **Sair** no menu do ícone da bandeja.
-- As mudanças na aba **Exibição** valem na hora; as outras abas usam o botão **Aplicar**.
-- As preferências ficam em `hub-config.yaml` (local, não versionado).
-- Sem a tela conectada, use a revisão **SIMU** na aba Display: a prévia da janela continua funcionando.
+- Closing the window with X only hides it; to exit, use **Quit** in the tray icon menu.
+- Changes in the **Screens** tab apply immediately; the other tabs use the **Apply** button.
+- Without a display connected, choose the **SIMU** revision in the Display tab: the window preview keeps
+  working.
+- Set the `SCREEN_HUB_DATA_DIR` environment variable to keep settings, login and log in another folder.
 
-## Telas
+## Screens
 
-| Tela            | Fonte dos dados                | Atualização                    | Requisitos |
-|-----------------|--------------------------------|--------------------------------|------------|
-| Relógio + clima | Open-Meteo (sem chave)         | 15 min (relógio a cada minuto) | Cidade na aba da tela |
-| Bitcoin         | API pública da Binance         | 5 s                            | — |
-| GitHub          | API do GitHub (GraphQL + REST) | 60 s                           | Variável `GITHUB_TOKEN` (token classic, escopos `notifications` e `repo` para repos privados) |
-| Monitor do PC   | psutil + `nvidia-smi`          | 2 s                            | GPU só NVIDIA por enquanto |
-| Spotify         | Spotify Web API                | 3 s                            | App em developer.spotify.com com redirect `http://127.0.0.1:8888/callback` + Client ID na aba da tela |
-| Pomodoro        | local                          | 1 s                            | — (toma a tela enquanto roda, se marcado) |
+| Screen          | Data source                    | Refresh                      | Requirements |
+|-----------------|--------------------------------|------------------------------|--------------|
+| Clock + weather | Open-Meteo (no key)            | 15 min (clock every minute)  | City in the screen's tab |
+| Bitcoin         | Binance public API             | 5 s                          | — |
+| GitHub          | GitHub API (GraphQL + REST)    | 60 s                         | `GITHUB_TOKEN` variable (classic token, scopes `notifications` and `repo` for private repos) |
+| PC monitor      | psutil + `nvidia-smi`          | 2 s                          | GPU: NVIDIA only for now |
+| Spotify         | Spotify Web API                | 3 s                          | App at developer.spotify.com with redirect `http://127.0.0.1:8888/callback` + Client ID in the screen's tab |
+| Pomodoro        | local                          | 1 s                          | — (takes over the display while running, if enabled) |
 
-O login do Spotify fica em `spotify-token.json` (local, não versionado). No Windows, o `GITHUB_TOKEN` salvo
-com `setx` é lido mesmo sem reiniciar o terminal.
+The Spotify login is stored in `spotify-token.json` (local, not versioned). On Windows, a `GITHUB_TOKEN`
+saved with `setx` is read even without restarting the terminal.
 
-## Telas suportadas (revisão)
+## Supported displays (revision)
 
-| Revisão         | Modelos |
-|-----------------|---------|
-| A               | Turing Smart Screen 3,5" e UsbPCMonitor 3,5"/5" |
-| B               | XuanFang 3,5" (versão B / flagship) |
+| Revision        | Models |
+|-----------------|--------|
+| A               | Turing Smart Screen 3.5" and UsbPCMonitor 3.5"/5" |
+| B               | XuanFang 3.5" (rev. B / flagship) |
 | C               | Turing Smart Screen 5" |
-| D               | Kipye Qiye 3,5" |
-| TUR_USB         | Turing 4,6"/5,2"/8"/8,8"/9,2" (no Windows precisa da `libusb-1.0.dll`) |
-| WEACT_A/WEACT_B | WeAct Studio 3,5" / 0,96" |
-| SIMU            | Tela simulada, para testar sem hardware |
+| D               | Kipye Qiye 3.5" |
+| TUR_USB         | Turing 4.6"/5.2"/8"/8.8"/9.2" (on Windows needs `libusb-1.0.dll`) |
+| WEACT_A/WEACT_B | WeAct Studio 3.5" / 0.96" |
+| SIMU            | Simulated display, to test without hardware |
 
-## Estrutura
+## Project layout
 
 ```text
-screen-hub.py        ponto de entrada
-hub/config.py        leitura/gravação do hub-config.yaml
-hub/engine.py        único dono da tela: busca dados, escolhe a tela, desenha e envia
-hub/gui.py           janela (tkinter + sv-ttk) e ícone na bandeja (pystray)
-hub/screens/         uma tela por arquivo
-library/             drivers das telas (do projeto turing-smart-screen-python)
-res/                 fontes e ícone
-docs/screenshots/    capturas das telas usadas neste README
+screen-hub.py        entry point
+hub/paths.py         where resources are read and user files are written
+hub/config.py        reads/writes hub-config.yaml
+hub/engine.py        sole owner of the display: fetches data, picks the screen, draws and sends
+hub/gui.py           window (tkinter + sv-ttk) and tray icon (pystray)
+hub/screens/         one screen per file
+library/             display drivers (from the turing-smart-screen-python project)
+res/                 fonts and icon
+packaging/           PyInstaller recipe and Windows installer script
+docs/screenshots/    screen captures used in this README
 ```
 
-- Uma thread por tela busca os dados (`fetch()`) só enquanto a tela está em uso.
-- Uma thread de display escolhe a tela (fixa/rotação), desenha (`render()`) e envia para o display.
-- Se a tela for desconectada, o hub tenta reconectar a cada 5 s.
+- One thread per screen fetches its data (`fetch()`) only while the screen is in use.
+- A display thread picks the screen (fixed/rotation), draws it (`render()`) and sends it to the display.
+- If the display is unplugged, the hub tries to reconnect every 5 s.
 
-## Criar uma tela nova
+## Create a new screen
 
-1. Crie `hub/screens/minha_tela.py` com uma subclasse de `Screen` (veja `hub/screens/base.py`):
+1. Create `hub/screens/my_screen.py` with a subclass of `Screen` (see `hub/screens/base.py`):
    - `id`, `name`, `refresh_s`
-   - `fetch()`: busca os dados e retorna (lance exceção em caso de erro)
-   - `render(width, height)`: desenha `self.data` numa imagem PIL do tamanho pedido
-   - opcional: `led_color()`, `describe_error()`, `frame_key()` (redesenhar sem dados novos, ex.: relógio),
-     `takeover()` (tomar a tela, ex.: timer rodando)
-   - configurações: `fields = [Field(...)]` viram campos numa aba da janela (salvos em `hub-config.yaml`)
-   - ações: `actions = [(id, rótulo)]` viram botões na aba e um submenu na bandeja (`run_action()`)
-2. Adicione a classe na lista `SCREENS` em `hub/screens/__init__.py`.
+   - `fetch()`: gets the data and returns it (raise an exception on failure)
+   - `render(width, height)`: draws `self.data` into a PIL image of the requested size
+   - optional: `led_color()`, `describe_error()`, `frame_key()` (redraw without new data, e.g. a clock),
+     `takeover()` (take over the display, e.g. a running timer)
+   - settings: `fields = [Field(...)]` become fields in a tab of the window (saved in `hub-config.yaml`)
+   - actions: `actions = [(id, label)]` become buttons in the tab and a tray submenu (`run_action()`)
+2. Add the class to the `SCREENS` list in `hub/screens/__init__.py`.
 
-## Contribuir
+## Contributing
 
-Ideias, bugs e telas novas são bem-vindos: veja [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas, bug reports and new screens are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), which also covers
+building the installer and publishing a release.
 
-## Créditos e licença
+## Credits and license
 
-Os drivers das telas em `library/` vêm do projeto
-[turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python), de Matthieu Houdebine
-e colaboradores. Licença GPL-3.0-or-later (veja `LICENSE`). Fontes: Roboto (Apache 2.0) e JetBrains Mono
-(OFL 1.1). Ícone: veja `res/icons/app/AUTHOR.md`.
+The display drivers in `library/` come from
+[turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) by Matthieu Houdebine
+and contributors. License GPL-3.0-or-later (see `LICENSE`). Fonts: Roboto (Apache 2.0) and JetBrains Mono
+(OFL 1.1). Icon: see `res/icons/app/AUTHOR.md`.

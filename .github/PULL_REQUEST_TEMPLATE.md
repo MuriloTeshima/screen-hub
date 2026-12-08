@@ -1,18 +1,18 @@
-## O que muda
+## What changes
 
-## Como foi testado
+## How it was tested
 
-- [ ] Revisão `SIMU` / prévia da janela
-- [ ] Tela real (revisão: )
-- [ ] Paisagem e retrato
+- [ ] `SIMU` revision / window preview
+- [ ] Real display (revision: )
+- [ ] Landscape and portrait
 
-## Capturas
+## Screenshots
 
-<!-- Para mudanças visuais: render(480, 320).save(...) -->
+<!-- For visual changes: render(480, 320).save(...) -->
 
 ## Checklist
 
-- [ ] Cabeçalho SPDX nos arquivos `.py` novos
-- [ ] Textos da interface em português do Brasil
-- [ ] Rede e trabalho lento só em `fetch()`
-- [ ] Nenhum token, `hub-config.yaml` ou `spotify-token.json` no commit
+- [ ] SPDX header in new `.py` files
+- [ ] Interface texts in English
+- [ ] Network and slow work only in `fetch()`
+- [ ] No token, `hub-config.yaml` or `spotify-token.json` in the commits

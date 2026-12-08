@@ -26,19 +26,48 @@
 import argparse
 import os
 import signal
+import sys
 
-from hub import config as hub_config
-from hub.engine import Engine
-from hub.gui import HubWindow
-from hub.screens import SCREENS
+from hub import __version__, paths
+
+# The packaged app has no console: give argparse and logging somewhere to write
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+# Work in the data folder before importing the rest: the display library writes log.log and the simulated
+# display captures in the current directory
+paths.DATA_DIRECTORY.mkdir(parents=True, exist_ok=True)
+os.chdir(paths.DATA_DIRECTORY)
+
+from hub import config as hub_config  # noqa: E402
+from hub.engine import Engine  # noqa: E402
+from hub.gui import HubWindow, ICON_PATH  # noqa: E402
+from hub.screens import SCREENS  # noqa: E402
+
+
+def self_test() -> int:
+    """Check that every screen draws with the bundled resources (used to validate packaged builds)."""
+    if not ICON_PATH.exists():
+        return 1
+    for cls in SCREENS:
+        screen = cls()
+        screen.configure({})
+        for size in ((480, 320), (320, 480)):
+            if screen.render(*size).size != size:
+                return 1
+    return 0
 
 
 def main():
     parser = argparse.ArgumentParser(description="Screen Hub for smart screens")
     parser.add_argument("--tray", action="store_true", help="Start hidden in the tray icon")
+    parser.add_argument("--version", action="version", version=f"Screen Hub {__version__}")
+    parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-
-    os.chdir(hub_config.MAIN_DIRECTORY)  # the display library uses paths relative to the project folder
+    if args.self_test:
+        sys.exit(self_test())
 
     engine = Engine(hub_config.load(SCREENS))
     engine.start()

@@ -1,47 +1,69 @@
 # CLAUDE.md
 
-Screen Hub: app Python que mostra telas customizadas (relógio + clima, Bitcoin, GitHub, monitor do PC,
-Spotify, Pomodoro) numa smart screen USB-C, fixas ou em rotação, controlado por uma janela tkinter e um
-ícone na bandeja. Veja `README.md` para uso e lista de telas.
+Screen Hub: Python app that shows custom screens (clock + weather, Bitcoin, GitHub, PC monitor, Spotify,
+Pomodoro) on a USB-C smart screen, fixed or in rotation, controlled from a tkinter window and a tray icon.
+See `README.md` for usage and the list of screens.
 
-## Arquitetura
+## Architecture
 
-- `screen-hub.py`: entrada. Faz `chdir` para a raiz do projeto (a biblioteca usa caminhos relativos).
-- `hub/engine.py`: **único dono da porta serial**. Uma thread por tela chama `fetch()` enquanto a tela está
-  ativa (fixa, na rotação ou em `takeover()`); uma thread de display escolhe a tela, chama `render()` e envia
-  com `DisplayPILImage`. Redesenha quando `screen.version` ou `screen.frame_key()` mudam.
-- `hub/gui.py`: janela (abas Exibição, Display e uma aba por tela com `fields`/`actions`) e bandeja
-  (pystray, em outra thread: callbacks vão para a fila `self.actions`, processada no `_tick` do Tk).
-- `hub/config.py`: `hub-config.yaml` (modos `fixed` / `rotate`, rotação, display, `screens.<id>` com as
-  configurações de cada tela).
-- `hub/screens/`: uma tela por arquivo, subclasse de `Screen` (`base.py`), registrada em `SCREENS`
+- `screen-hub.py`: entry point. Changes the working directory to `hub.paths.DATA_DIRECTORY` **before**
+  importing the rest (the library writes `log.log` and the simulated display captures in the current
+  directory).
+- `hub/paths.py`: `RESOURCE_DIRECTORY` (bundled `res/`, read-only) and `DATA_DIRECTORY` (config, Spotify
+  token, log). From source both are the project folder; in the packaged app the data goes to
+  `%APPDATA%\Screen Hub` (or the platform equivalent). `SCREEN_HUB_DATA_DIR` overrides it. No hub/library
+  imports in this module.
+- `hub/engine.py`: **sole owner of the serial port**. One thread per screen calls `fetch()` while the
+  screen is active (fixed, in the rotation or in `takeover()`); a display thread picks the screen, calls
+  `render()` and sends it with `DisplayPILImage`. Redraws when `screen.version` or `screen.frame_key()`
+  change.
+- `hub/gui.py`: window (Screens and Display tabs, plus one tab per screen with `fields`/`actions`) and tray
+  icon (pystray, in another thread: callbacks go to the `self.actions` queue, processed in the Tk `_tick`).
+- `hub/config.py`: `hub-config.yaml` (`fixed` / `rotate` modes, rotation, display, `screens.<id>` with each
+  screen's settings).
+- `hub/screens/`: one screen per file, subclass of `Screen` (`base.py`), registered in `SCREENS`
   (`hub/screens/__init__.py`).
-- `library/`: drivers das telas copiados do projeto turing-smart-screen-python (mathoudebine). Evite alterar;
-  se precisar, mantenha o comportamento original.
+- `library/`: display drivers copied from the turing-smart-screen-python project (mathoudebine). Avoid
+  changing them; if needed, keep the original behavior.
+- `packaging/`: PyInstaller recipe (`screen-hub.spec`) and Inno Setup script (`screen-hub.iss`) for the
+  Windows installer.
 
-## Convenções
+## Conventions
 
-- Cabeçalho `# SPDX-License-Identifier: GPL-3.0-or-later` em todo `.py` (projeto derivado de código GPL).
-- Textos da interface e das telas em **português do Brasil**; comentários e nomes no código em inglês.
-- Telas desenham em qualquer tamanho: use o fator `s = w / 480` (ou `min(w/480, h/320)`) para escalar.
-- A fonte Roboto não tem glifos como ▲▼↑↓₿: desenhe formas com PIL ou use texto.
-- Trabalhos de rede/lentos só dentro de `fetch()` (thread de fundo), nunca em `render()`.
-- Tem que funcionar em Windows, macOS e Linux (código específico de plataforma só quando necessário).
-- Nunca versionar `hub-config.yaml` nem `spotify-token.json` (configurações e login locais).
+- Header `# SPDX-License-Identifier: GPL-3.0-or-later` in every `.py` (project derived from GPL code).
+- **Everything in English**: interface and screen texts, comments, names, docs, commit messages.
+- Screens draw at any size: use the factor `s = w / 480` (or `min(w/480, h/320)`) to scale.
+- The Roboto font has no glyphs such as ▲▼↑↓₿: draw shapes with PIL or use text.
+- Network/slow work only inside `fetch()` (background thread), never in `render()`.
+- Must work on Windows, macOS and Linux (platform-specific code only when necessary).
+- Runtime files go to `DATA_DIRECTORY`, never next to the source (the installed app cannot write there).
+- Subprocesses on Windows need `creationflags=subprocess.CREATE_NO_WINDOW` (the packaged app has no
+  console, so a console window would flash).
+- Never commit `hub-config.yaml` or `spotify-token.json` (local settings and login).
 
-## Hardware do usuário
+## Releases
 
-- Tela revisão **A** (Turing 3,5"), paisagem 480×320. Na revisão A, brilho acima de 50% esquenta a tela.
-- A revisão A é lenta para frames inteiros (~1 s): telas que redesenham a cada segundo (Pomodoro, Spotify)
-  são as mais pesadas.
-- GPU NVIDIA RTX 3070 Ti (lida via `nvidia-smi`). Temperatura da CPU no Windows exige admin: não suportada.
+- The version is `__version__` in `hub/__init__.py`. Pushing a tag `vX.Y.Z` that matches it runs
+  `.github/workflows/release.yml`: builds the Windows installer and portable zip, self-tests the packaged
+  app (`screen-hub.exe --self-test`) and publishes a GitHub release.
+- Only Windows is packaged; macOS and Linux run from source.
 
-## Como testar
+## The user's hardware
 
-- Use a revisão `SIMU` (sem hardware). O hub do usuário pode estar rodando e ocupando a porta serial:
-  **não abra a tela real em testes**.
-- Para testar a janela sem sobrescrever as configurações do usuário, substitua `hub.config.save` antes de
-  criar a janela (ex.: `hc.save = lambda cfg: None`).
-- Para conferir o visual de uma tela: instancie a classe, `configure({...})`, `update()`, depois
-  `render(480, 320).save(...)` e abra a imagem.
-- Scripts de teste vão para uma pasta temporária, não para o projeto.
+- Revision **A** display (Turing 3.5"), landscape 480×320. On revision A, brightness above 50% heats the
+  display.
+- Revision A is slow for full frames (~1 s): screens that redraw every second (Pomodoro, Spotify) are the
+  heaviest.
+- NVIDIA RTX 3070 Ti GPU (read with `nvidia-smi`). CPU temperature on Windows requires admin: not
+  supported.
+
+## How to test
+
+- Use the `SIMU` revision (no hardware). The user's hub may be running and holding the serial port:
+  **do not open the real display in tests**.
+- To test the window without overwriting the user's settings, replace `hub.config.save` before creating
+  the window (e.g. `hc.save = lambda cfg: None`), or run with `SCREEN_HUB_DATA_DIR` pointing at a
+  temporary folder containing a `hub-config.yaml` with `revision: SIMU`.
+- To check how a screen looks: instantiate the class, `configure({...})`, `update()`, then
+  `render(480, 320).save(...)` and open the image.
+- Test scripts go to a temporary folder, not into the project.
