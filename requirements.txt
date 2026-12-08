@@ -13,6 +13,8 @@ numpy~=2.5.5; python_version > "3.11"
 # Screens data
 requests~=2.34.2       # Bitcoin, GitHub, weather, Spotify APIs
 psutil~=7.2.2          # PC monitor (CPU / RAM / disk / network)
+icalendar~=7.3         # Calendar: reads .ics files
+recurring-ical-events~=3.10  # Calendar: expands recurring events
 
 # "Now playing" screen on Windows: system media session (WinRT)
 winrt-runtime>=3.0; sys_platform=="win32"

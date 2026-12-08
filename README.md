@@ -7,7 +7,7 @@
 ![Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555)
 
 Custom screens for USB-C smart screens (Turing Smart Screen, XuanFang, Kipye, WeAct): clock and weather,
-Bitcoin, GitHub, PC monitor, Spotify, now playing and Pomodoro, fixed or in rotation. Controlled from a window with a
+calendar, Bitcoin, GitHub, PC monitor, Spotify, now playing and Pomodoro, fixed or in rotation. Controlled from a window with a
 live preview and from a system tray icon.
 
 | | | |
@@ -19,7 +19,7 @@ live preview and from a system tray icon.
 
 ## Features
 
-- Seven ready-made screens, drawn for any resolution and orientation.
+- Eight ready-made screens, drawn for any resolution and orientation.
 - Fixed mode (one screen) or rotation, with per-screen time and order.
 - Window with a live preview and one settings tab per screen; tray icon for everyday use.
 - The Pomodoro takes over the display while it runs and gives it back when it ends.
@@ -79,6 +79,7 @@ versioned).
 | Screen          | Data source                    | Refresh                      | Requirements |
 |-----------------|--------------------------------|------------------------------|--------------|
 | Clock + weather | Open-Meteo (no key)            | 15 min (clock every minute)  | City in the screen's tab |
+| Calendar        | iCal (.ics) address            | 5 min (countdown every minute) | Calendar address in the screen's tab (Google: *Secret address in iCal format*; Outlook and iCloud also work) |
 | Bitcoin         | Binance public API             | 5 s                          | — |
 | GitHub          | GitHub API (GraphQL + REST)    | 60 s                         | `GITHUB_TOKEN` variable (classic token, scopes `notifications` and `repo` for private repos) |
 | PC monitor      | psutil + `nvidia-smi`          | 2 s                          | GPU: NVIDIA only for now |

@@ -32,6 +32,9 @@ See `README.md` for usage and the list of screens.
   (`hub/screens/__init__.py`). `nowplaying.py` is the shared layout of the Spotify and system media
   (`media.py`) screens: subclasses only fetch. `media.py` reads the Windows media session through the
   `winrt-*` packages (imported inside `fetch()`, Windows only) and `playerctl` on Linux.
+- `hub/screens/calendar.py` reads iCal addresses, which are secrets: its errors are raised as
+  `CalendarError` with a message that never contains the address, because `Screen.update()` logs the
+  exception text.
 - `library/`: display drivers copied from the turing-smart-screen-python project (mathoudebine). Avoid
   changing them; if needed, keep the original behavior.
 - `packaging/`: PyInstaller recipe (`screen-hub.spec`) and Inno Setup script (`screen-hub.iss`) for the

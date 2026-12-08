@@ -59,7 +59,16 @@ def self_test() -> int:
         for size in ((480, 320), (320, 480)):
             if screen.render(*size).size != size:
                 return 1
-    if platform.system() == "Windows":  # optional backends that are only imported when used
+    # Libraries that are only imported when a screen fetches its data
+    from datetime import datetime
+    from hub.screens.calendar import parse_events
+    sample = "\n".join((
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//screen-hub//self-test//EN", "BEGIN:VEVENT", "UID:1",
+        "DTSTART;TZID=America/Sao_Paulo:20260105T090000", "DTEND;TZID=America/Sao_Paulo:20260105T093000",
+        "RRULE:FREQ=DAILY;COUNT=3", "SUMMARY:Self-test", "END:VEVENT", "END:VCALENDAR", "")).encode()
+    if len(parse_events(sample, datetime(2026, 1, 1), datetime(2026, 2, 1))) != 3:
+        return 1
+    if platform.system() == "Windows":
         import winrt.windows.media.control  # noqa: F401
         import winrt.windows.storage.streams  # noqa: F401
     return 0
