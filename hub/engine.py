@@ -7,12 +7,17 @@
 import copy
 import threading
 import time
+from datetime import datetime
 
 import numpy as np
 import serial
 from PIL import Image
 
+from hub import prefs
+from hub.config import parse_clock
+from hub.idle import idle_seconds
 from hub.screens import SCREENS
+from hub.screens.base import font, FONT_BOLD, FONT_REGULAR
 from library.lcd.lcd_comm import Orientation, SERIAL_OPEN_ATTEMPTS, SERIAL_OPEN_RETRY_DELAY
 from library.lcd.lcd_comm_rev_a import LcdCommRevA
 from library.lcd.lcd_comm_rev_b import LcdCommRevB
@@ -29,6 +34,9 @@ LCD_CLASSES = {"A": LcdCommRevA, "B": LcdCommRevB, "C": LcdCommRevC, "D": LcdCom
                "SIMU": LcdSimulated}
 REVISIONS = list(LCD_CLASSES.keys())
 
+# The "flipped" ones are the same picture turned 180 degrees, for a display mounted the other way up
+ORIENTATIONS = {"landscape": Orientation.LANDSCAPE, "portrait": Orientation.PORTRAIT,
+                "landscape_flipped": Orientation.REVERSE_LANDSCAPE, "portrait_flipped": Orientation.REVERSE_PORTRAIT}
 LCD_RETRY_S = 5  # Delay between two attempts to open the display
 WRITE_TIMEOUT_S = 5  # a write that takes longer means the display is gone (it would block forever otherwise)
 NOT_FOUND = "Display not found (check the cable or choose the port)"
@@ -89,9 +97,41 @@ def guarded(cls):
     return Guarded
 
 
+def night_now(night: dict, now=None) -> bool:
+    """True inside the night period, which may cross midnight (22:00 -> 07:00)."""
+    if not night.get("enabled"):
+        return False
+    now = now or datetime.now()
+    start, end, minute = parse_clock(night["start"], (22, 0)), parse_clock(night["end"], (7, 0)), (now.hour, now.minute)
+    return start <= minute < end if start <= end else minute >= start or minute < end
+
+
+def target_brightness(cfg: dict, idle=None, now=None) -> int:
+    """Brightness the display should have now: off when the PC is idle, dimmed at night, else the setting."""
+    minutes = cfg.get("idle_off_minutes") or 0
+    if minutes and idle is not None and idle >= minutes * 60:
+        return 0
+    if night_now(cfg.get("night") or {}, now):
+        return int(cfg["night"]["brightness"])
+    return int(cfg["display"]["brightness"])
+
+
+def error_frame(size, name, message):
+    """Shown in place of a screen whose render() failed (e.g. a broken plugin)."""
+    from PIL import ImageDraw
+    img = Image.new("RGB", size, (12, 14, 20))
+    d = ImageDraw.Draw(img)
+    s = min(size[0] / 480, size[1] / 320)
+    d.text((size[0] // 2, size[1] // 2 - int(14 * s)), name, font=font(FONT_BOLD, int(22 * s)), fill=(236, 240, 246),
+           anchor="mm")
+    d.text((size[0] // 2, size[1] // 2 + int(16 * s)), message, font=font(FONT_REGULAR, int(14 * s)),
+           fill=(245, 85, 85), anchor="mm")
+    return img
+
+
 def frame_size(display: dict):
     w, h = int(display["width"]), int(display["height"])
-    return (w, h) if display["orientation"] == "portrait" else (h, w)
+    return (w, h) if str(display["orientation"]).startswith("portrait") else (h, w)
 
 
 def open_lcd(display: dict):
@@ -121,7 +161,7 @@ def open_lcd(display: dict):
         lcd.InitializeComm()
         lcd.SetBrightness(level=int(display["brightness"]))
         lcd.SetOrientation(
-            orientation=Orientation.PORTRAIT if display["orientation"] == "portrait" else Orientation.LANDSCAPE)
+            orientation=ORIENTATIONS.get(display["orientation"], Orientation.LANDSCAPE))
     except LcdError:
         raise
     except BaseException as e:  # the library may raise SystemExit
@@ -169,6 +209,7 @@ def dirty_regions(old: Image.Image, new: Image.Image):
 class Engine:
     def __init__(self, cfg: dict):
         self.cfg = copy.deepcopy(cfg)
+        prefs.configure(self.cfg.get("prefs"))
         self.screens = {cls.id: cls() for cls in SCREENS}
         for sid, screen in self.screens.items():
             screen.configure(self.cfg["screens"].get(sid, {}))
@@ -183,6 +224,8 @@ class Engine:
         self.reopen = False
         self.led = None
         self.sent = None  # last frame the display received (None = send a full frame)
+        self.brightness = None  # brightness the display has now (None = as set when it was opened)
+        self.failed_render = {}  # {screen id: screen.version whose render() failed}
 
         self.current = None  # screen currently displayed
         self.shown_version = None
@@ -208,6 +251,7 @@ class Engine:
             if cfg["display"] != self.cfg["display"]:
                 self.reopen = True
             self.cfg = copy.deepcopy(cfg)
+            prefs.configure(cfg.get("prefs"))
             self.force_redraw = True
             self.switch_at = None
         for sid, screen in self.screens.items():
@@ -287,6 +331,9 @@ class Engine:
             return None
         if cfg["mode"] == "fixed":
             return ids[0]
+        order = ids  # the rotation order, used to find what comes after the current screen
+        if cfg.get("skip_empty"):  # screens with nothing to show are left out, unless they all are
+            ids = [sid for sid in ids if self._has_content(sid)] or ids
         seconds = {r["screen"]: r["seconds"] for r in cfg["rotation"]}
         now = time.monotonic()
         with self.lock:
@@ -294,10 +341,17 @@ class Engine:
                 self.switch_at = now + seconds[self.current]
                 return self.current
             if self.current not in ids or now >= self.switch_at:
-                idx = (ids.index(self.current) + 1) % len(ids) if self.current in ids else 0
-                self.switch_at = now + seconds[ids[idx]]
-                return ids[idx]
+                after = order[order.index(self.current) + 1:] + order if self.current in order else order
+                chosen = next(sid for sid in after if sid in ids)
+                self.switch_at = now + seconds[chosen]
+                return chosen
             return self.current
+
+    def _has_content(self, sid):
+        try:
+            return bool(self.screens[sid].has_content())
+        except Exception:
+            return True
 
     def _display_loop(self):
         while not self.stop_event.is_set():
@@ -317,10 +371,22 @@ class Engine:
                 try:
                     self.lcd = open_lcd(cfg["display"])
                     self.lcd_error, self.led, force = None, None, True
+                    self.brightness = int(cfg["display"]["brightness"])
                 except LcdError as e:
                     logger.warning(str(e))
                     self.lcd_error = str(e)
                     self.next_lcd_try = time.monotonic() + LCD_RETRY_S
+
+            if self.lcd is not None:  # night period / idle PC
+                level = target_brightness(cfg, idle_seconds() if cfg.get("idle_off_minutes") else None)
+                if level != self.brightness:
+                    try:
+                        self.lcd.SetBrightness(level=level)
+                        self.brightness = level
+                    except Exception as e:
+                        logger.warning(f"Lost connection with the display: {e}")
+                        self.lcd_error = LOST
+                        self._close_lcd()
 
             sid = self._pick_screen(cfg)
             takeover = self._takeover_id()
@@ -336,7 +402,14 @@ class Engine:
                 key = screen.frame_key()
                 if force or sid != self.current or screen.version != self.shown_version or key != self.shown_key:
                     self.current, self.shown_version, self.shown_key = sid, screen.version, key
-                    img = screen.render(*frame_size(cfg["display"]))
+                    try:
+                        img = screen.render(*frame_size(cfg["display"]))
+                        self.failed_render.pop(sid, None)
+                    except Exception as e:  # a screen must never take the display thread down
+                        if self.failed_render.get(sid) != screen.version:
+                            logger.error(f"[{screen.name}] render failed: {type(e).__name__}: {e}")
+                            self.failed_render[sid] = screen.version
+                        img = error_frame(frame_size(cfg["display"]), screen.name, "This screen failed to draw")
                     self.preview = img
                     self._send(img, screen.led_color(), partial=cfg["display"].get("partial_updates", True)
                                and not force)
@@ -389,6 +462,7 @@ class Engine:
             return False
 
     def _close_lcd(self):
+        self.brightness = None
         if self.lcd is not None:
             try:
                 self.lcd.closeSerial()

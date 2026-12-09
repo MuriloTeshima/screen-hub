@@ -9,6 +9,7 @@ from datetime import date, datetime
 import requests
 from PIL import Image, ImageDraw
 
+from hub import prefs
 from hub.screens import clock
 from hub.screens.base import Screen, Field, font, ellipsize, FONT_BOLD, FONT_REGULAR
 from hub.screens.clock import BG, FG, DIM, TILE, RAIN, ACCENT, FORECAST_API, describe, draw_weather_icon, geocode
@@ -104,7 +105,7 @@ class ForecastScreen(Screen):
         # Header: city, current conditions
         cur = self.data["current"]
         f_city = font(FONT_BOLD, int(18 * s))
-        now_txt = f"{round(cur['temperature_2m'])}°  ·  {describe(cur['weather_code'])}"
+        now_txt = f"{prefs.temp(cur['temperature_2m'])}  ·  {describe(cur['weather_code'])}"
         f_now = font(FONT_REGULAR, int(15 * s))
         now_w = d.textlength(now_txt, font=f_now)
         d.text((pad, hy), ellipsize(d, self.data["place"]["name"], f_city, w - 2 * pad - now_w - int(12 * s)),
@@ -140,7 +141,7 @@ class ForecastScreen(Screen):
             d.text((cx, top + int(15 * s)), self._label(day, today), font=font(FONT_BOLD, int(13 * s)),
                    fill=ACCENT if is_today else DIM, anchor="mm")
             draw_weather_icon(d, cx, top + int(52 * s), int(min(tw * 0.62, 40 * s)), day["code"], 1, TILE)
-            d.text((cx, top + int(98 * s)), f"{round(day['high'])}°", font=font(FONT_BOLD, int(18 * s)), fill=FG,
+            d.text((cx, top + int(98 * s)), prefs.temp(day['high']), font=font(FONT_BOLD, int(18 * s)), fill=FG,
                    anchor="mm")
 
             # Range bar: where this day's low..high sits in the week's range
@@ -153,7 +154,7 @@ class ForecastScreen(Screen):
                 d.rounded_rectangle((cx - bw / 2, y_hi, cx + bw / 2, max(y_lo, y_hi + bw)), radius=bw // 2,
                                     fill=color)
 
-            d.text((cx, top + th - int(42 * s)), f"{round(day['low'])}°", font=font(FONT_REGULAR, int(16 * s)),
+            d.text((cx, top + th - int(42 * s)), prefs.temp(day['low']), font=font(FONT_REGULAR, int(16 * s)),
                    fill=DIM, anchor="mm")
             rain = day["rain"]
             d.text((cx, top + th - int(16 * s)), f"{rain}%" if rain is not None else "",
@@ -176,10 +177,10 @@ class ForecastScreen(Screen):
 
             # low [range bar] high
             right = w - pad - int(10 * s)
-            d.text((right, cy), f"{round(day['high'])}°", font=font(FONT_BOLD, int(16 * s)), fill=FG, anchor="rm")
+            d.text((right, cy), prefs.temp(day['high']), font=font(FONT_BOLD, int(16 * s)), fill=FG, anchor="rm")
             bar_right = right - int(38 * s)
             bar_left = pad + int(186 * s)
-            d.text((bar_left - int(8 * s), cy), f"{round(day['low'])}°", font=font(FONT_REGULAR, int(15 * s)),
+            d.text((bar_left - int(8 * s), cy), prefs.temp(day['low']), font=font(FONT_REGULAR, int(15 * s)),
                    fill=DIM, anchor="rm")
             bh = max(3, int(5 * s))
             if bar_right - bar_left > 10:

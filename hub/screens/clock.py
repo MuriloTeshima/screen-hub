@@ -10,6 +10,7 @@ from datetime import datetime
 import requests
 from PIL import Image, ImageDraw
 
+from hub import prefs
 from hub.screens.base import Screen, Field, font, fit_font, ellipsize, FONT_BOLD, FONT_REGULAR, FONT_MONO
 
 GEOCODING_API = "https://geocoding-api.open-meteo.com/v1/search"
@@ -178,7 +179,7 @@ class ClockScreen(Screen):
         return self.error or ""
 
     def frame_key(self):
-        return datetime.now().strftime("%H:%M")
+        return datetime.now().strftime("%H:%M"), prefs.current["clock_12h"], prefs.current["fahrenheit"]
 
     # ------------------------------------------------------------ rendering
     def render(self, w, h):
@@ -190,7 +191,11 @@ class ClockScreen(Screen):
 
         # Clock + date (left)
         f_clock = font(FONT_MONO, int(78 * s))
-        d.text((pad - int(4 * s), pad + int(66 * s)), now.strftime("%H:%M"), font=f_clock, fill=FG, anchor="ls")
+        clock_txt, _, half = prefs.clock(now).partition(" ")  # "8:05 PM" -> the AM/PM goes small, after the time
+        d.text((pad - int(4 * s), pad + int(66 * s)), clock_txt, font=f_clock, fill=FG, anchor="ls")
+        if half:
+            d.text((pad + d.textlength(clock_txt, font=f_clock), pad + int(66 * s)), half,
+                   font=font(FONT_BOLD, int(18 * s)), fill=DIM, anchor="ls")
         date_txt = f"{WEEKDAYS[now.weekday()]}, {MONTHS[now.month - 1]} {now.day}"
         d.text((pad, pad + int(92 * s)), date_txt, font=font(FONT_REGULAR, int(17 * s)), fill=DIM, anchor="lt")
 
@@ -208,7 +213,7 @@ class ClockScreen(Screen):
         rx = w - pad
         icon_s = int(70 * s)
         draw_weather_icon(d, rx - icon_s // 2, pad + int(36 * s), icon_s, cur["weather_code"], cur["is_day"], BG)
-        temp_txt = f"{round(cur['temperature_2m'])}°"
+        temp_txt = prefs.temp(cur['temperature_2m'])
         d.text((rx - icon_s - int(6 * s), pad + int(38 * s)), temp_txt, font=font(FONT_BOLD, int(46 * s)), fill=FG,
                anchor="rm")
         city = ellipsize(d, self.data["place"]["name"], font(FONT_BOLD, int(14 * s)), int(190 * s))
@@ -216,9 +221,9 @@ class ClockScreen(Screen):
 
         # Details line
         y = pad + int(124 * s)
-        details = (f"{describe(cur['weather_code'])}  ·  feels like {round(cur['apparent_temperature'])}°  ·  "
-                   f"humidity {cur['relative_humidity_2m']}%  ·  high {round(daily['temperature_2m_max'][0])}° "
-                   f"low {round(daily['temperature_2m_min'][0])}°")
+        details = (f"{describe(cur['weather_code'])}  ·  feels like {prefs.temp(cur['apparent_temperature'])}  ·  "
+                   f"humidity {cur['relative_humidity_2m']}%  ·  high {prefs.temp(daily['temperature_2m_max'][0])} "
+                   f"low {prefs.temp(daily['temperature_2m_min'][0])}")
         f_det = fit_font(d, details, FONT_REGULAR, int(15 * s), w - 2 * pad)
         d.text((pad, y), details, font=f_det, fill=FG, anchor="lt")
         y += int(26 * s)
@@ -236,11 +241,11 @@ class ClockScreen(Screen):
                 x0 = pad + n * (tw + gap)
                 cx = x0 + tw / 2
                 d.rounded_rectangle((x0, y, x0 + tw, y + th), radius=int(8 * s), fill=TILE)
-                d.text((cx, y + int(12 * s)), f"{times[i][11:13]}h", font=font(FONT_REGULAR, int(13 * s)), fill=DIM,
+                d.text((cx, y + int(12 * s)), prefs.hour(int(times[i][11:13])), font=font(FONT_REGULAR, int(13 * s)), fill=DIM,
                        anchor="mm")
                 draw_weather_icon(d, cx, y + th * 0.42, int(min(tw, th) * 0.42), hourly["weather_code"][i],
                                   hourly["is_day"][i], TILE)
-                d.text((cx, y + th - int(30 * s)), f"{round(hourly['temperature_2m'][i])}°",
+                d.text((cx, y + th - int(30 * s)), prefs.temp(hourly['temperature_2m'][i]),
                        font=font(FONT_BOLD, int(18 * s)), fill=FG, anchor="mm")
                 rain = hourly["precipitation_probability"][i]
                 d.text((cx, y + th - int(11 * s)), f"{rain}%" if rain is not None else "",

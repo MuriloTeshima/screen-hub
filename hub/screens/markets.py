@@ -15,6 +15,7 @@ import time
 import requests
 from PIL import Image, ImageDraw
 
+from hub import prefs
 from hub.screens.base import Screen, Field, font, ellipsize, FONT_BOLD, FONT_REGULAR, FONT_MONO
 
 BINANCE_API = "https://api.binance.com/api/v3"
@@ -245,7 +246,7 @@ class MarketsScreen(Screen):
 
     def _status(self, d, w, pad, s, y):
         online = self.error is None
-        status = self.last_ok.strftime("%H:%M:%S") if self.last_ok else "--:--:--"
+        status = prefs.clock(self.last_ok, seconds=True) if self.last_ok else "--:--:--"
         d.text((w - pad, y), status, font=font(FONT_REGULAR, int(14 * s)), fill=GREEN if online else RED, anchor="rm")
         if not online:
             d.text((w - pad, y + int(17 * s)), "offline", font=font(FONT_REGULAR, int(12 * s)), fill=RED, anchor="rm")

@@ -4,9 +4,11 @@
 # The tray icon runs in its own thread: its actions are sent to the window through a queue.
 
 import calendar
+import os
 import platform
 import queue
 import re
+import subprocess
 import tkinter as tk
 import webbrowser
 from datetime import datetime
@@ -15,7 +17,7 @@ from tkinter import filedialog, ttk
 from PIL import Image, ImageTk
 from serial.tools.list_ports import comports
 
-from hub import __version__, config as hub_config
+from hub import __version__, config as hub_config, hotkeys, idle, notify, plugins
 from hub.config import MAIN_DIRECTORY
 from hub.engine import Engine, REVISIONS
 from hub.update import PROJECT_URL, UpdateChecker
@@ -38,7 +40,9 @@ NAV_WIDTH = 140  # navigation list (px)
 NAV_ROWS = 18  # entries visible without scrolling
 PAGE_HEIGHT = 340  # page area (px): a taller page scrolls, so the window does not grow with the settings
 PAGE_TEXT = 400  # width at which the texts of a page wrap (px)
-ORIENTATIONS = {"landscape": "Landscape", "portrait": "Portrait"}
+ORIENTATIONS = {"landscape": "Landscape", "landscape_flipped": "Landscape, turned 180°",
+                "portrait": "Portrait", "portrait_flipped": "Portrait, turned 180°"}
+HALF_HOURS = [f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 30)]
 
 
 CUSTOM_CHOICE = "Custom (type it)"
@@ -213,8 +217,10 @@ class HubWindow:
             sv_ttk.use_dark_theme() if dark else sv_ttk.use_light_theme()
             self._titlebar(dark)
 
+        self.hotkeys = hotkeys.Hotkeys(lambda action: self.actions.put(lambda: self._hotkey(action)))
         self._build()
         self._load_vars(engine.get_config())
+        self.hotkeys.set_enabled(bool(engine.get_config().get("hotkeys")))
 
         self.tray = self._create_tray()
         self.root.protocol("WM_DELETE_WINDOW", self.hide if self.tray else self.quit)
@@ -272,6 +278,7 @@ class HubWindow:
         self._add_group("GENERAL")
         self._build_show_tab()
         self._build_display_tab()
+        self._build_prefs_tab()
         self._build_about_tab()
         self._add_group("SCREENS")
         for sid, screen in self.screens.items():
@@ -358,6 +365,10 @@ class HubWindow:
         ttk.Radiobutton(mode_box, text="Rotate between the screens checked below", variable=self.mode_var,
                         value="rotate", command=self.apply).grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
+        self.skip_empty_var = tk.BooleanVar()
+        ttk.Checkbutton(mode_box, text="Skip screens with nothing to show", variable=self.skip_empty_var,
+                        command=self.apply).grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0), padx=(24, 0))
+
         self.rot_box = ttk.LabelFrame(tab, text="Rotation", padding=10)
         self.rot_box.grid(sticky="ew", pady=(10, 0))
         self.rot_rows = []  # [(screen_id, BooleanVar, IntVar)]
@@ -376,7 +387,7 @@ class HubWindow:
         self.port_combo.grid(row=1, column=1, sticky="w", padx=6, pady=4)
         ttk.Label(disp, text="Orientation").grid(row=2, column=0, sticky="w")
         ttk.Combobox(disp, textvariable=self.orient_var, values=list(ORIENTATIONS.values()), state="readonly",
-                     width=10).grid(row=2, column=1, sticky="w", padx=6, pady=4)
+                     width=20).grid(row=2, column=1, sticky="w", padx=6, pady=4)
         ttk.Label(disp, text="Size (portrait)").grid(row=3, column=0, sticky="w")
         size = ttk.Frame(disp)
         size.grid(row=3, column=1, sticky="w", padx=6, pady=4)
@@ -393,6 +404,30 @@ class HubWindow:
         self.bright_warn.grid(row=5, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(disp, text="Send only the parts of the image that changed (faster)",
                         variable=self.partial_var).grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        # Night period and idle PC
+        self.night_var, self.night_bright_var = tk.BooleanVar(), tk.IntVar()
+        self.night_start_var, self.night_end_var = tk.StringVar(), tk.StringVar()
+        self.idle_var = tk.IntVar()
+        night = ttk.Frame(disp)
+        night.grid(row=7, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Checkbutton(night, text="Dim from", variable=self.night_var).grid(row=0, column=0)
+        ttk.Combobox(night, textvariable=self.night_start_var, values=HALF_HOURS, state="readonly", width=5).grid(
+            row=0, column=1, padx=(4, 0))
+        ttk.Label(night, text="to").grid(row=0, column=2, padx=6)
+        ttk.Combobox(night, textvariable=self.night_end_var, values=HALF_HOURS, state="readonly", width=5).grid(
+            row=0, column=3)
+        ttk.Label(disp, text="Dimmed brightness").grid(row=8, column=0, sticky="w")
+        dimmed = ttk.Frame(disp)
+        dimmed.grid(row=8, column=1, sticky="w", padx=6, pady=4)
+        ttk.Scale(dimmed, from_=0, to=100, variable=self.night_bright_var, length=200,
+                  command=lambda v: self.night_bright_var.set(int(float(v)))).grid(row=0, column=0)
+        ttk.Label(dimmed, textvariable=self.night_bright_var, width=4).grid(row=0, column=1, padx=6)
+        if idle.supported():
+            off = ttk.Frame(disp)
+            off.grid(row=9, column=0, columnspan=2, sticky="w", pady=(4, 0))
+            ttk.Label(off, text="Backlight off after").grid(row=0, column=0)
+            ttk.Spinbox(off, from_=0, to=600, textvariable=self.idle_var, width=4).grid(row=0, column=1, padx=6)
+            ttk.Label(off, text="idle minutes (0 = never)").grid(row=0, column=2)
         self.bright_var.trace_add("write", lambda *a: self._update_warning())
         self.rev_var.trace_add("write", lambda *a: self._update_warning())
 
@@ -437,7 +472,7 @@ class HubWindow:
                     var = DurationVar(box)
                 else:
                     var = tk.StringVar()
-                    box = ttk.Entry(tab, textvariable=var, width=30)
+                    box = ttk.Entry(tab, textvariable=var, width=30, show="•" if field.kind == "secret" else "")
                 box.grid(row=row, column=1, sticky="w", padx=6)
                 widgets = [label, box]
             self.field_vars[sid][field.key] = (field, var)
@@ -489,6 +524,52 @@ class HubWindow:
             var.set("")
             combo.focus_set()
         combo.selection_clear()
+
+    def _build_prefs_tab(self):
+        tab = self._add_page("prefs", "Preferences")
+        self.fahrenheit_var, self.clock_12h_var, self.hotkeys_var = tk.BooleanVar(), tk.BooleanVar(), tk.BooleanVar()
+        # Applied immediately, like the Screens page
+        ttk.Checkbutton(tab, text="Temperatures in Fahrenheit", variable=self.fahrenheit_var,
+                        command=self.apply).grid(sticky="w", pady=2)
+        ttk.Checkbutton(tab, text="12-hour clock (AM / PM)", variable=self.clock_12h_var,
+                        command=self.apply).grid(sticky="w", pady=2)
+        if hotkeys.supported():
+            ttk.Checkbutton(tab, text="Keyboard shortcuts that work in any program", variable=self.hotkeys_var,
+                            command=self.apply).grid(sticky="w", pady=(12, 2))
+            keys = "\n".join(label for label, _ in hotkeys.SHORTCUTS.values())
+            ttk.Label(tab, text=keys, foreground="#8a94a6", justify="left").grid(sticky="w", padx=(28, 0))
+            self.hotkeys_status = tk.StringVar()
+            ttk.Label(tab, textvariable=self.hotkeys_status, foreground="#e0a030", wraplength=PAGE_TEXT,
+                      justify="left").grid(sticky="w", padx=(28, 0))
+
+        ttk.Label(tab, text="Your own screens", font=("Segoe UI", 10, "bold")).grid(sticky="w", pady=(14, 2))
+        loaded = [s.name for s in self.screens.values() if type(s).__module__.startswith("screen_hub_plugin_")]
+        text = ("Python files in the plugin folder are loaded as extra screens when Screen Hub starts. They run with "
+                "the same rights as the app: only use files you trust.")
+        text += f"\nLoaded: {', '.join(loaded)}." if loaded else "\nNo plugin screen loaded."
+        ttk.Label(tab, text=text, wraplength=PAGE_TEXT, justify="left").grid(sticky="w")
+        for name, why in plugins.errors.items():
+            ttk.Label(tab, text=f"{name} was not loaded: {why}", foreground="#e0a030", wraplength=PAGE_TEXT,
+                      justify="left").grid(sticky="w")
+        ttk.Button(tab, text="Open the plugin folder", command=self.open_plugin_folder).grid(sticky="w", pady=(8, 0))
+
+    @staticmethod
+    def open_plugin_folder():
+        folder = plugins.PLUGIN_DIRECTORY
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            if platform.system() == "Windows":
+                os.startfile(folder)
+            else:
+                subprocess.Popen(["open" if platform.system() == "Darwin" else "xdg-open", str(folder)])
+        except OSError as e:
+            logger.error(f"Cannot open {folder}: {e}")
+
+    def _hotkey(self, action):
+        if action == "next":
+            self.engine.next_screen()
+        elif action in self.screens:
+            self.engine.run_action(action, "toggle")
 
     def _build_about_tab(self):
         tab = self._add_page("about", "About")
@@ -569,6 +650,15 @@ class HubWindow:
         self.height_var.set(int(d["height"]))
         self.partial_var.set(bool(d.get("partial_updates", True)))
         self.check_updates_var.set(bool(cfg.get("check_updates", True)))
+        self.skip_empty_var.set(bool(cfg.get("skip_empty")))
+        self.fahrenheit_var.set(bool(cfg["prefs"]["fahrenheit"]))
+        self.clock_12h_var.set(bool(cfg["prefs"]["clock_12h"]))
+        self.hotkeys_var.set(bool(cfg.get("hotkeys")))
+        self.night_var.set(bool(cfg["night"]["enabled"]))
+        self.night_start_var.set(cfg["night"]["start"])
+        self.night_end_var.set(cfg["night"]["end"])
+        self.night_bright_var.set(int(cfg["night"]["brightness"]))
+        self.idle_var.set(int(cfg.get("idle_off_minutes") or 0))
         for sid, fields in self.field_vars.items():
             settings = cfg["screens"].get(sid, {})
             for key, (field, var) in fields.items():
@@ -591,6 +681,16 @@ class HubWindow:
         cfg["fixed_screen"] = next(sid for sid, s in self.screens.items() if s.name == self.fixed_var.get())
         cfg["rotation"] = self._read_rotation()
         cfg["check_updates"] = bool(self.check_updates_var.get())
+        cfg["skip_empty"] = bool(self.skip_empty_var.get())
+        cfg["prefs"] = {"fahrenheit": bool(self.fahrenheit_var.get()), "clock_12h": bool(self.clock_12h_var.get())}
+        cfg["hotkeys"] = bool(self.hotkeys_var.get())
+        try:
+            idle_minutes = max(0, int(self.idle_var.get()))
+        except (tk.TclError, ValueError):
+            idle_minutes = cfg.get("idle_off_minutes", 0)
+        cfg["idle_off_minutes"] = idle_minutes
+        cfg["night"] = {"enabled": bool(self.night_var.get()), "start": self.night_start_var.get(),
+                        "end": self.night_end_var.get(), "brightness": int(self.night_bright_var.get())}
         orientation = next(k for k, v in ORIENTATIONS.items() if v == self.orient_var.get())
         try:
             w, h = int(self.width_var.get()), int(self.height_var.get())
@@ -628,6 +728,7 @@ class HubWindow:
     def _set_config(self, cfg):
         self.engine.apply(cfg)
         self.updates.enabled = bool(cfg.get("check_updates", True))
+        self.hotkeys.set_enabled(bool(cfg.get("hotkeys")))
         try:
             hub_config.save(cfg)
         except OSError as e:
@@ -650,6 +751,16 @@ class HubWindow:
         for sid, var in self.screen_status.items():
             var.set(self.screens[sid].status_line())
         self.update_status_var.set(self.updates.status)
+        if hotkeys.supported():
+            taken = self.hotkeys.failed if self.hotkeys.thread else []
+            self.hotkeys_status.set("In use by another program: " + "; ".join(taken) if taken else "")
+        while not notify.pending.empty():  # notices from the screens: shown by the tray icon
+            title, message = notify.pending.get()
+            if self.tray:
+                try:
+                    self.tray.notify(message, title)
+                except Exception:  # not every system can show them
+                    pass
         if self.updates.available != self.update_shown:
             self.update_shown = self.updates.available
             if self.update_shown:

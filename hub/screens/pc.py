@@ -17,6 +17,7 @@ import psutil
 import requests
 from PIL import Image, ImageDraw
 
+from hub import prefs
 from hub.screens.base import Screen, Field, font, ellipsize, FONT_BOLD, FONT_REGULAR
 
 HISTORY = 60  # samples kept for the graphs (60 x 2 s = 2 minutes)
@@ -323,14 +324,14 @@ class PcScreen(Screen):
             return img
 
         gpu = data["gpu"]
-        cpu_sub = [f"{data['cpu_temp']:.0f}°C"] if data.get("cpu_temp") is not None else []
+        cpu_sub = [prefs.temp(data['cpu_temp'], unit=True)] if data.get("cpu_temp") is not None else []
         if data["freq"]:
             cpu_sub.append(f"{data['freq'] / 1000:.2f} GHz")
         if len(cpu_sub) < 2 or not gpu:  # the three do not fit in half the width
             cpu_sub.append(f"{data['cores']} threads")
         big = [("CPU", f"{data['cpu']:.0f}%", " · ".join(cpu_sub), data["cpu_hist"], BLUE)]
         if gpu:
-            gpu_sub = ([f"{gpu['temp']:.0f}°C"] if gpu["temp"] is not None else []) + [gpu["name"]]
+            gpu_sub = ([prefs.temp(gpu['temp'], unit=True)] if gpu["temp"] is not None else []) + [gpu["name"]]
             big.append(("GPU", f"{gpu['load']:.0f}%", " · ".join(gpu_sub), data["gpu_hist"], GREEN))
 
         small = [("RAM", f"{data['mem_pct']:.0f}%", f"{human_bytes(data['mem_used'])} / {human_bytes(data['mem_total'])}",

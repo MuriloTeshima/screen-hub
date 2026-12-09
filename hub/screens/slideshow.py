@@ -237,6 +237,9 @@ class SlideshowScreen(Screen):
     def describe_error(self, e):
         return "Failed to read the folder"
 
+    def has_content(self):
+        return self.slide is not None
+
     def run_action(self, action_id):
         self.pending = -1 if action_id == "previous" else 1
 

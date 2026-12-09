@@ -13,6 +13,7 @@ from datetime import date, datetime, time as dtime, timedelta
 import requests
 from PIL import Image, ImageDraw
 
+from hub import prefs
 from hub.screens.base import Screen, Field, font, ellipsize, fit_font, FONT_BOLD, FONT_REGULAR
 
 DAYS_AHEAD = 14
@@ -136,11 +137,14 @@ class CalendarScreen(Screen):
         if self.error:
             return self.error
         if self.data and self.last_ok:
-            return f"{len(self.data['events'])} event(s) in the next {DAYS_AHEAD} days · updated {self.last_ok:%H:%M}"
+            return f"{len(self.data['events'])} event(s) in the next {DAYS_AHEAD} days · updated {prefs.clock(self.last_ok)}"
         return ""
 
     def frame_key(self):
-        return datetime.now().strftime("%Y-%m-%d %H:%M")  # the countdown changes every minute
+        return datetime.now().strftime("%Y-%m-%d %H:%M"), prefs.current["clock_12h"]  # the countdown changes every minute
+
+    def has_content(self):
+        return bool(self.data) and self._upcoming(datetime.now())[0] is not None
 
     def _upcoming(self, now: datetime):
         """Events not finished yet, and the one to highlight (a timed event when there is one)."""
@@ -188,10 +192,10 @@ class CalendarScreen(Screen):
             when, right = "All day", ""
         elif in_progress:
             left = max(1, math.ceil((main["end"] - now).total_seconds() / 60))
-            when = f"until {main['end']:%H:%M}"
+            when = f"until {prefs.clock(main['end'])}"
             right = f"{left} min left" if left < 60 else f"{left // 60} h {left % 60:02d} left"
         else:
-            when, right = f"{main['start']:%H:%M} – {main['end']:%H:%M}", countdown(main["start"], now)
+            when, right = f"{prefs.clock(main['start'])} – {prefs.clock(main['end'])}", countdown(main["start"], now)
         if main["all_day"] and main["start"].date() <= today:
             label = "TODAY"
         elif in_progress:
@@ -224,7 +228,7 @@ class CalendarScreen(Screen):
                 break
             cy = y + row_h // 2
             running = ev["all_day"] and ev["start"].date() <= today or not ev["all_day"] and ev["start"] <= now
-            d.text((pad + int(4 * s), cy), "all day" if ev["all_day"] else f"{ev['start']:%H:%M}", font=f_time,
+            d.text((pad + int(4 * s), cy), "all day" if ev["all_day"] else prefs.clock(ev['start']), font=f_time,
                    fill=NOW if running else FG, anchor="lm")
             right = w - pad
             day = ev["start"].date()

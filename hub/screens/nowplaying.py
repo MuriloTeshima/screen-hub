@@ -20,6 +20,9 @@ TRACK = (80, 80, 86)
 
 
 class NowPlayingScreen(Screen):
+    def has_content(self):
+        return bool((self.data or {}).get("item"))
+
     accent = (110, 190, 255)  # state label, progress bar, placeholder
 
     def __init__(self):

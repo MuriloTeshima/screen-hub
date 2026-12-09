@@ -20,12 +20,19 @@ live preview and from a system tray icon.
 ## Features
 
 - Twelve ready-made screens, drawn for any resolution and orientation.
-- Fixed mode (one screen) or rotation, with per-screen time and order.
+- Fixed mode (one screen) or rotation, with per-screen time and order. The rotation can skip screens with
+  nothing to show (nothing playing, no events, timer stopped).
 - Window with a live preview and a side list with one settings page per screen; tray icon for everyday use.
 - The Pomodoro takes over the display while it runs and gives it back when it ends.
 - Partial updates: only the parts of the image that changed are sent, so timers and progress bars stay
   smooth even on slow displays.
 - Automatic reconnection if the display is unplugged.
+- Landscape or portrait, each also turned 180° for a display mounted the other way up.
+- Lower brightness at night, and backlight off while the PC is idle (Windows).
+- Notification and sound when a Pomodoro phase or a timer ends.
+- Celsius or Fahrenheit, 24-hour or 12-hour clock.
+- Optional global keyboard shortcuts (Windows): next screen, start / pause the Pomodoro and the timer.
+- Your own screens as plugins: drop a Python file in a folder (see [Plugin screens](#plugin-screens)).
 - New version notice in the window and the tray menu (checks the latest GitHub release once a day).
 - `SIMU` revision to use and develop without hardware.
 - Adding a screen takes a single file (see [Create a new screen](#create-a-new-screen)).
@@ -68,6 +75,9 @@ versioned).
 - Changes in the **Screens** page apply immediately; the other pages use the **Apply** button.
 - If the image shows glitches on your display, turn off **Send only the parts of the image that changed**
   in the Display page.
+- **Display** page: choose a period of the day with a lower brightness, and (Windows) after how many minutes
+  without keyboard or mouse the backlight goes off.
+- **Preferences** page: temperature unit, clock format, global shortcuts and the plugin folder.
 - The **About** page shows the version and lets you turn off the daily check for a new version. The check
   only asks GitHub for the latest release; nothing is downloaded or installed automatically.
 - Without a display connected, choose the **SIMU** revision in the Display page: the window preview keeps
@@ -82,13 +92,13 @@ versioned).
 | Forecast        | Open-Meteo (no key)            | 30 min                       | Optional city in the screen's page (empty = the clock's city) |
 | Calendar        | iCal (.ics) address            | 5 min (countdown every minute) | Calendar address in the screen's page (Google: *Secret address in iCal format*; Outlook and iCloud also work) |
 | Markets         | Binance (crypto) + Yahoo Finance (stocks, currencies, indexes) | 5 s crypto, 60 s the rest | Up to 6 markets picked in the screen's page: presets or any Yahoo Finance symbol (default `BTC-USD`) |
-| GitHub          | GitHub API (GraphQL + REST)    | 60 s                         | `GITHUB_TOKEN` variable (classic token, scopes `notifications` and `repo` for private repos) |
+| GitHub          | GitHub API (GraphQL + REST)    | 60 s                         | Classic token (scopes `notifications`, and `repo` for private repos) pasted in the screen's page, or the `GITHUB_TOKEN` variable |
 | PC monitor      | psutil, `nvidia-smi`, LibreHardwareMonitor | 2 s              | NVIDIA GPUs are read directly. CPU temperature and AMD / Intel GPUs on Windows need [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its Remote Web Server on; on Linux they come from the kernel (AMD GPUs only) |
 | Network         | TCP latency + speed.cloudflare.com | 3 s (speed test: 60 min) | Optional extra host; the speed test uses up to 150 MB each time and can be turned off |
 | Spotify         | Spotify Web API                | 3 s                          | App at developer.spotify.com with redirect `http://127.0.0.1:8888/callback` + Client ID in the screen's page |
 | Now playing     | System media session           | 2 s                          | Windows: nothing to set up (any player or browser). Linux: `playerctl`. Not available on macOS |
 | Slideshow       | A folder on your PC            | Seconds per slide (15)       | Images, animated GIFs and `.txt` files as text slides; choose the folder in the screen's page |
-| Pomodoro        | local                          | 1 s                          | — (takes over the display while running, if enabled) |
+| Pomodoro        | local                          | 1 s                          | Takes over the display while running (optional); notification and sound when a phase ends; counts the focus sessions per day |
 | Timer           | local                          | 1 s                          | Countdown to a date (or days since it), a timer or a stopwatch; the timer and stopwatch can take over the display while running |
 
 The Spotify login is stored in `spotify-token.json` (local, not versioned). On Windows, a `GITHUB_TOKEN`
@@ -114,6 +124,11 @@ hub/paths.py         where resources are read and user files are written
 hub/config.py        reads/writes hub-config.yaml
 hub/instance.py      single-instance guard
 hub/update.py        new version notice (latest GitHub release)
+hub/prefs.py         temperature unit and clock format shared by the screens
+hub/notify.py        notifications and sound
+hub/idle.py          time since the last keyboard / mouse input (Windows)
+hub/hotkeys.py       global keyboard shortcuts (Windows)
+hub/plugins.py       loads the user's own screens
 hub/engine.py        sole owner of the display: fetches data, picks the screen, draws and sends
 hub/gui.py           window (tkinter + sv-ttk) and tray icon (pystray)
 hub/screens/         one screen per file
@@ -121,6 +136,8 @@ library/             display drivers (from the turing-smart-screen-python projec
 res/                 fonts, icons and source artwork
 packaging/           PyInstaller recipe, Windows installer script and image asset builder
 docs/screenshots/    screen captures used in this README
+docs/examples/       example of a plugin screen
+tests/               automated tests (pytest)
 ```
 
 - One thread per screen fetches its data (`fetch()`) only while the screen is in use.
@@ -134,12 +151,30 @@ docs/screenshots/    screen captures used in this README
    - `fetch()`: gets the data and returns it (raise an exception on failure)
    - `render(width, height)`: draws `self.data` into a PIL image of the requested size
    - optional: `led_color()`, `describe_error()`, `frame_key()` (redraw without new data, e.g. a clock),
-     `takeover()` (take over the display, e.g. a running timer)
+     `takeover()` (take over the display, e.g. a running timer), `has_content()` (False when there is
+     nothing to show, so the rotation can skip it)
    - settings: `fields = [Field(...)]` become fields in a page of the window (saved in `hub-config.yaml`);
-     kinds: `str`, `int`, `bool`, `choice` (a selector, optionally with a custom value), `folder`, `datetime` and `duration`; `when=` shows
-     a field only for some values of another one
+     kinds: `str`, `secret`, `int`, `bool`, `choice` (a selector, optionally with a custom value), `folder`,
+     `datetime` and `duration`; `when=` shows a field only for some values of another one
    - actions: `actions = [(id, label)]` become buttons in the page and a tray submenu (`run_action()`)
 2. Add the class to the `SCREENS` list in `hub/screens/__init__.py`.
+
+Use `hub.prefs.temp()` and `hub.prefs.clock()` to show temperatures and times in the user's units, and
+`hub.notify.send()` to show a notification.
+
+## Plugin screens
+
+You can add screens without changing Screen Hub, including to the installed app:
+
+1. Open **Preferences > Open the plugin folder** (the `screens` folder next to the settings).
+2. Put a Python file there with a `Screen` subclass:
+   [docs/examples/hello_screen.py](docs/examples/hello_screen.py) is a commented starting point.
+3. Restart Screen Hub. The screen appears in the list with its own settings page; a file that fails to load
+   is listed in the Preferences page with the reason.
+
+A plugin is ordinary Python code that runs with the same rights as Screen Hub: only use files you trust.
+In the installed app a plugin can use what the app ships with (Pillow, requests, psutil and the `hub`
+package), not other packages.
 
 ## Contributing
 

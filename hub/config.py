@@ -6,6 +6,7 @@ import copy
 
 import yaml
 
+from hub import prefs
 from hub.paths import DATA_DIRECTORY, RESOURCE_DIRECTORY
 from library.log import logger
 
@@ -13,10 +14,24 @@ MAIN_DIRECTORY = RESOURCE_DIRECTORY  # bundled resources (res/)
 HUB_CONFIG_FILE = DATA_DIRECTORY / "hub-config.yaml"
 
 MODES = ("fixed", "rotate")  # one screen / rotation between screens
+ORIENTATIONS = ("landscape", "landscape_flipped", "portrait", "portrait_flipped")  # flipped = turned 180 degrees
 DEFAULT_ROTATION_S = 30
 RENAMED_SCREENS = {"bitcoin": "markets"}  # ids used by older versions -> current id
 DEFAULT_DISPLAY = {"revision": "A", "com_port": "AUTO", "width": 320, "height": 480, "brightness": 20,
                    "orientation": "landscape", "partial_updates": True}
+# Lower brightness between two times of the day ("HH:MM"; the period may cross midnight)
+DEFAULT_NIGHT = {"enabled": False, "start": "22:00", "end": "07:00", "brightness": 5}
+
+
+def parse_clock(text, fallback):
+    """'22:30' -> (22, 30); the fallback when the text is not a time of day."""
+    try:
+        hours, minutes = (int(part) for part in str(text).split(":"))
+        if 0 <= hours < 24 and 0 <= minutes < 60:
+            return hours, minutes
+    except ValueError:
+        pass
+    return fallback
 
 
 def _rename_screens(saved: dict) -> dict:
@@ -37,14 +52,27 @@ def _rename_screens(saved: dict) -> dict:
 def load(screen_classes) -> dict:
     screen_ids = [s.id for s in screen_classes]
     cfg = {"display": dict(DEFAULT_DISPLAY), "mode": "rotate", "fixed_screen": screen_ids[0], "rotation": [],
-           "screens": {}, "check_updates": True}
+           "screens": {}, "check_updates": True, "prefs": dict(prefs.DEFAULTS), "skip_empty": False,
+           "night": dict(DEFAULT_NIGHT), "idle_off_minutes": 0, "hotkeys": False}
     if HUB_CONFIG_FILE.exists():
         try:
             with open(HUB_CONFIG_FILE, "rt", encoding="utf8") as f:
                 saved = yaml.safe_load(f) or {}
             saved = _rename_screens(saved)
             cfg["display"].update(saved.get("display") or {})
+            if cfg["display"]["orientation"] not in ORIENTATIONS:
+                cfg["display"]["orientation"] = DEFAULT_DISPLAY["orientation"]
             cfg["check_updates"] = bool(saved.get("check_updates", True))
+            cfg["prefs"].update({k: bool(v) for k, v in (saved.get("prefs") or {}).items() if k in cfg["prefs"]})
+            cfg["skip_empty"] = bool(saved.get("skip_empty", False))
+            cfg["hotkeys"] = bool(saved.get("hotkeys", False))
+            cfg["idle_off_minutes"] = max(0, int(saved.get("idle_off_minutes") or 0))
+            night = saved.get("night") or {}
+            cfg["night"].update({"enabled": bool(night.get("enabled", False)),
+                                 "brightness": max(0, min(100, int(night.get("brightness", 5))))})
+            for key in ("start", "end"):
+                hours, minutes = parse_clock(night.get(key), parse_clock(DEFAULT_NIGHT[key], None))
+                cfg["night"][key] = f"{hours:02d}:{minutes:02d}"
             if saved.get("mode") in MODES:
                 cfg["mode"] = saved["mode"]
             if saved.get("fixed_screen") in screen_ids:

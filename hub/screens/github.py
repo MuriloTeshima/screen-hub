@@ -2,8 +2,9 @@
 #
 # GitHub status: your open PRs with CI status, PRs waiting for your review, unread notifications.
 #
-# Authentication: GITHUB_TOKEN environment variable with a classic personal access token
-# (https://github.com/settings/tokens), scopes "notifications" (+ "repo" to see private repos).
+# Authentication: a classic personal access token (https://github.com/settings/tokens), scopes
+# "notifications" (+ "repo" to see private repos), typed in the GitHub page of the window or, when that field
+# is empty, taken from the GITHUB_TOKEN environment variable.
 # Fallbacks: on Windows the user-level GITHUB_TOKEN saved with setx (even if this process was started
 # before it was set), then the GitHub CLI token ("gh auth token").
 
@@ -15,7 +16,8 @@ import subprocess
 import requests
 from PIL import Image, ImageDraw
 
-from hub.screens.base import Screen, font, ellipsize, FONT_BOLD, FONT_REGULAR
+from hub import prefs
+from hub.screens.base import Screen, Field, font, ellipsize, FONT_BOLD, FONT_REGULAR
 from library.log import logger
 
 API = "https://api.github.com"
@@ -103,6 +105,10 @@ class GitHubScreen(Screen):
     id = "github"
     name = "GitHub"
     refresh_s = 60  # GitHub asks clients not to poll notifications more often than this
+    fields = [Field("token", "Personal access token", "secret", "")]
+    help_text = ("Create a classic token at github.com/settings/tokens with the \"notifications\" scope (add \"repo\" "
+                 "to see private repositories) and paste it here. It is saved only on this computer.\n"
+                 "Leave it empty to use the GITHUB_TOKEN environment variable or the GitHub CLI login.")
 
     def __init__(self):
         super().__init__()
@@ -114,7 +120,7 @@ class GitHubScreen(Screen):
 
     # ------------------------------------------------------------ data
     def _connect(self):
-        token = get_token()
+        token = str(self.settings.get("token") or "").strip() or get_token()
         if not token:
             raise TokenMissing()
         if token != self.token:  # (re)create the session when the token changes
@@ -175,7 +181,7 @@ class GitHubScreen(Screen):
 
     def describe_error(self, e):
         if isinstance(e, TokenMissing):
-            return "Set the GITHUB_TOKEN variable"
+            return "Set a token in the GitHub page"
         if isinstance(e, requests.HTTPError):
             code = e.response.status_code
             return "Invalid or expired token" if code == 401 else f"HTTP error {code}"
@@ -203,7 +209,7 @@ class GitHubScreen(Screen):
         if data:
             x = pad + d.textlength("GitHub", font=f_title) + int(8 * s)
             d.text((x, hy), f"@{data['login']}", font=font(FONT_REGULAR, int(15 * s)), fill=DIM, anchor="lm")
-        status = self.last_ok.strftime("%H:%M") if self.last_ok else "--:--"
+        status = prefs.clock(self.last_ok) if self.last_ok else "--:--"
         d.text((w - pad, hy), ("! " if self.error else "") + status, font=font(FONT_REGULAR, int(14 * s)),
                fill=RED if self.error else DIM, anchor="rm")
 

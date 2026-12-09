@@ -31,6 +31,15 @@ See `README.md` for usage and the list of screens.
 - `hub/update.py`: `UpdateChecker` thread asks the GitHub API for the latest release once a day
   (`check_updates` in the config, About page) and exposes `available` / `url` / `status`, which the window
   polls in `_tick`. It never downloads anything.
+- `hub/prefs.py`: temperature unit and clock format (`prefs.temp()`, `prefs.clock()`, `prefs.hour()`); screens keep
+  Celsius / 24 h data and convert only when drawing. `hub/notify.py`: `notify.send()` from any thread, the
+  window shows it through the tray icon and the sound uses what the system has. `hub/idle.py` and
+  `hub/hotkeys.py` are Windows only (ctypes) and report "unsupported" elsewhere.
+- `hub/plugins.py`: imports every `.py` of `DATA_DIRECTORY/screens` at startup (`screen-hub.py` extends `SCREENS`
+  before loading the settings) and keeps the load errors for the Preferences page. A failing `render()` of any
+  screen is caught by the engine, which shows an error frame instead.
+- Rotation: with `skip_empty`, `_pick_screen()` leaves out screens whose `has_content()` is False. Brightness:
+  `target_brightness()` (idle PC > night period > setting) is applied by the display loop.
 - `hub/config.py`: `hub-config.yaml` (`RENAMED_SCREENS` migrates the ids of renamed screens; `fixed` / `rotate` modes, rotation, display, `screens.<id>` with each
   screen's settings).
 - `hub/screens/`: one screen per file, subclass of `Screen` (`base.py`), registered in `SCREENS`
@@ -64,7 +73,8 @@ See `README.md` for usage and the list of screens.
 - Runtime files go to `DATA_DIRECTORY`, never next to the source (the installed app cannot write there).
 - Subprocesses on Windows need `creationflags=subprocess.CREATE_NO_WINDOW` (the packaged app has no
   console, so a console window would flash).
-- Never commit `hub-config.yaml` or `spotify-token.json` (local settings and login).
+- Never commit `hub-config.yaml` or `spotify-token.json` (local settings and login; `hub-config.yaml` may also
+  hold the GitHub token typed in the window). `pomodoro-history.json` and `screens/` (plugins) are also local.
 
 ## Releases
 
@@ -93,4 +103,6 @@ See `README.md` for usage and the list of screens.
   temporary folder containing a `hub-config.yaml` with `revision: SIMU`.
 - To check how a screen looks: instantiate the class, `configure({...})`, `update()`, then
   `render(480, 320).save(...)` and open the image.
-- Test scripts go to a temporary folder, not into the project.
+- One-off test scripts go to a temporary folder, not into the project. Lasting tests go in `tests/` (pytest,
+  `python -m pytest`): `conftest.py` points the hub at a temporary data folder before it is imported, and the
+  reconnection test replaces `serial.Serial` with a fake. Window (tkinter) behavior is not covered there.

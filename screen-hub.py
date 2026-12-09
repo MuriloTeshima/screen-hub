@@ -45,6 +45,7 @@ os.chdir(paths.DATA_DIRECTORY)
 from hub import config as hub_config, instance  # noqa: E402
 from hub.engine import Engine  # noqa: E402
 from hub.gui import HubWindow, ICON_PATH  # noqa: E402
+from hub.plugins import load_plugins  # noqa: E402
 from hub.screens import SCREENS  # noqa: E402
 from hub.update import UpdateChecker  # noqa: E402
 
@@ -95,6 +96,7 @@ def main():
     if not instance.acquire(show_window, show_existing=not args.tray):
         sys.exit(0)
 
+    SCREENS.extend(load_plugins([cls.id for cls in SCREENS]))  # before the settings: plugins have settings too
     cfg = hub_config.load(SCREENS)
     engine = Engine(cfg)
     engine.start()

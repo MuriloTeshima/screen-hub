@@ -10,6 +10,7 @@ from datetime import datetime
 
 from PIL import Image, ImageDraw
 
+from hub import notify, prefs
 from hub.screens.base import Screen, Field, font, fit_font, ellipsize, FONT_BOLD, FONT_REGULAR, FONT_MONO
 
 BG = (12, 14, 20)
@@ -40,7 +41,7 @@ def parse_date(text):
 
 def date_text(when):
     """English whatever the system locale is (strftime would follow the locale)."""
-    return f"{WEEKDAYS[when.weekday()]}, {when.day} {MONTHS[when.month - 1]} {when.year} {when:%H:%M}"
+    return f"{WEEKDAYS[when.weekday()]}, {when.day} {MONTHS[when.month - 1]} {when.year} {prefs.clock(when)}"
 
 
 def clock_text(seconds):
@@ -60,12 +61,13 @@ class TimerScreen(Screen):
               Field("date", "Date", "datetime", "", when=("mode", ("date",))),
               Field("duration", "Duration", "duration", 600, when=("mode", ("timer",))),
               Field("takeover", "Show on the display while running", "bool", True,
-                    when=("mode", ("timer", "stopwatch")))]
+                    when=("mode", ("timer", "stopwatch"))),
+              Field("alert", "Notify and play a sound when the timer ends", "bool", True, when=("mode", ("timer",)))]
     actions = [("toggle", "Start / Pause"), ("reset", "Reset")]
     help_text = ("Countdown to a date: after the date it shows the time since then, so it also works as a \"days "
                  "since\" counter.\n"
                  "Timer and stopwatch: use the buttons above or the tray icon menu. When the timer ends, the display "
-                 "blinks for a minute; there is no sound.")
+                 "blinks for a minute.")
 
     def __init__(self):
         super().__init__()
@@ -95,6 +97,9 @@ class TimerScreen(Screen):
             if self.running and self._mode() == "timer" and elapsed >= self._total():
                 self.running, self.elapsed, self.finished_at = False, float(self._total()), time.monotonic()
                 self.version += 1
+                if self.settings.get("alert", True):
+                    title = (self.settings.get("title") or "").strip() or "Timer"
+                    notify.send(title, "Time is up", sound=True)
                 elapsed = self.elapsed
             return elapsed
 
@@ -133,6 +138,11 @@ class TimerScreen(Screen):
             return False
         self._elapsed()
         return self.running or self._alerting()
+
+    def has_content(self):
+        if self._mode() == "date":
+            return self._date_parts()[0] is not None
+        return self.running or self._elapsed() > 0
 
     def led_color(self):
         if self._mode() == "date":

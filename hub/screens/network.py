@@ -13,6 +13,7 @@ from datetime import datetime
 import requests
 from PIL import Image, ImageDraw
 
+from hub import prefs
 from hub.screens.base import Screen, Field, font, ellipsize, FONT_BOLD, FONT_REGULAR
 from hub.screens.pc import BG, TILE, FG, DIM, BLUE, GREEN, PURPLE, ORANGE, RED, mix
 from library.log import logger
@@ -208,7 +209,7 @@ class NetworkScreen(Screen):
             parts.append(f"Testing {self.speed_phase}...")
         elif self.speed:
             parts.append(f"Download {fmt_speed(self.speed['down'])} Mbps · Upload {fmt_speed(self.speed['up'])} Mbps "
-                         f"(tested {self.speed['at']:%H:%M})")
+                         f"(tested {prefs.clock(self.speed['at'])})")
         elif self.speed_failed:
             parts.append("Speed test failed")
         return " · ".join(parts)
@@ -306,7 +307,7 @@ class NetworkScreen(Screen):
         elif phase:
             sub, fill = "waiting..." if not down else "done", DIM
         elif speed:
-            sub, fill = f"tested {speed['at']:%H:%M}", DIM
+            sub, fill = f"tested {prefs.clock(speed['at'])}", DIM
         elif self.speed_failed:
             sub, fill = "test failed", RED
         else:

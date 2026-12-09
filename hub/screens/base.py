@@ -46,7 +46,7 @@ class Field:
     """A user setting of a screen, edited in the screen's page of the window."""
     key: str
     label: str
-    kind: str = "str"  # str / int / bool / choice / folder / datetime ("YYYY-MM-DD HH:MM") / duration (seconds)
+    kind: str = "str"  # str / int / bool / choice / secret (hidden text) / folder / datetime ("YYYY-MM-DD HH:MM") / duration (seconds)
     default: Any = ""
     choices: Optional[List[Tuple[str, str]]] = None  # choice: (value, label shown in the list)
     custom: bool = False  # choice: the user may also type a value that is not in the list
@@ -101,6 +101,11 @@ class Screen:
     def status_line(self) -> str:
         """Short status shown in the screen's page of the window."""
         return ""
+
+    def has_content(self) -> bool:
+        """False when the screen has nothing worth showing right now (nothing playing, no events, never
+        managed to fetch...): the rotation can skip it."""
+        return not (self.data is None and self.error)
 
     def on_settings_changed(self, old: dict):
         """Called after the settings changed (e.g. to invalidate a cache)."""
