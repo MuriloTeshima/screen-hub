@@ -8,7 +8,7 @@ from PIL import Image
 
 from hub import notify, prefs
 from hub.screens import SCREENS
-from hub.screens import calendar, markets, network, pc, pomodoro, slideshow, timer
+from hub.screens import calendar, markets, network, pc, pomodoro, slideshow, steam, timer
 from hub.screens.github import GitHubScreen, TokenMissing
 
 SIZES = [(480, 320), (320, 480), (800, 480)]
@@ -265,6 +265,114 @@ def test_github_token_from_the_page(monkeypatch):
     screen._connect()
     assert screen.session.headers["Authorization"] == "Bearer ghp_from_the_page"
     assert next(f for f in GitHubScreen.fields if f.key == "token").kind == "secret"
+
+
+# ------------------------------------------------------------ steam
+class SteamAnswer:
+    def __init__(self, status, body=None):
+        self.status_code, self.body = status, body
+
+    def json(self):
+        if self.body is None:
+            raise ValueError("not JSON")
+        return self.body
+
+
+def steam_api(me, private=False, calls=None):
+    """Stand-in for requests.get: answers the Steam Web API methods used by the screen."""
+    def get(url, params=None, timeout=None):
+        method = url.rstrip("/").split("/")[-2]
+        if calls is not None:
+            calls.append(method)
+        if method == "header.jpg" or "steamstatic" in url:
+            return SteamAnswer(404)
+        if params["key"] != "good-key":
+            return SteamAnswer(403)
+        if method == "ResolveVanityURL":
+            found = params["vanityurl"] == "murilo"
+            return SteamAnswer(200, {"response": {"success": 1, "steamid": "76561198000000001"} if found
+                                     else {"success": 42}})
+        if method == "GetPlayerSummaries":
+            people = {"76561198000000001": me,
+                      "76561198000000002": {"personaname": "Ana", "personastate": 1, "gameextrainfo": "Portal 2",
+                                            "gameid": "620"},
+                      "76561198000000003": {"personaname": "Zed", "personastate": 0},
+                      "76561198000000004": {"personaname": "Bia", "personastate": 3}}
+            return SteamAnswer(200, {"response": {"players": [people[i] for i in params["steamids"].split(",")]}})
+        if method == "GetFriendList":
+            return SteamAnswer(401) if private else SteamAnswer(200, {"friendslist": {"friends": [
+                {"steamid": f"7656119800000000{n}"} for n in (2, 3, 4)]}})
+        if method == "GetRecentlyPlayedGames":
+            return SteamAnswer(200, {"response": {} if private else {"total_count": 1, "games": [
+                {"appid": 620, "name": "Portal 2", "playtime_2weeks": 90, "playtime_forever": 1200}]}})
+        if method == "GetPlayerAchievements":
+            return SteamAnswer(403) if private else SteamAnswer(200, {"playerstats": {"success": True, "achievements": [
+                {"apiname": "a", "achieved": 1}, {"apiname": "b", "achieved": 0}, {"apiname": "c", "achieved": 1}]}})
+        raise AssertionError(method)
+    return get
+
+
+def test_steam_profile_and_time_texts():
+    assert steam.parse_profile(" 76561198000000001 ") == ("id", "76561198000000001")
+    assert steam.parse_profile("https://steamcommunity.com/profiles/76561198000000001/") == ("id", "76561198000000001")
+    assert steam.parse_profile("https://steamcommunity.com/id/murilo/") == ("name", "murilo")
+    assert steam.parse_profile("murilo") == ("name", "murilo") and steam.parse_profile("") == (None, "")
+    assert steam.hours_text(45) == "45 min" and steam.hours_text(90) == "1.5 h" and steam.hours_text(7680) == "128 h"
+    assert steam.session_text(59) == "0 min" and steam.session_text(83 * 60) == "1 h 23 min"
+
+
+def test_steam_idle_then_playing(monkeypatch):
+    me = {"personaname": "Murilo", "personastate": 1}
+    calls = []
+    monkeypatch.setattr(steam.requests, "get", steam_api(me, calls=calls))
+    screen = steam.SteamScreen()
+    screen.configure({"key": "good-key", "profile": "https://steamcommunity.com/id/murilo"})
+    screen.update()
+    assert screen.error is None and screen.steam_id == "76561198000000001"
+    data = screen.data
+    assert [p["name"] for p in data["friends"]] == ["Ana", "Bia"]  # in a game first, offline left out
+    assert data["recent"][0]["two_weeks"] == 90 and data["achievements"] is None and data["cover"] is None
+    assert screen.has_content() and screen.frame_key() is None
+    assert screen.status_line() == "Murilo: Online \u00b7 2 friends online"
+
+    me.update(gameextrainfo="Portal 2", gameid="620")
+    del calls[:]
+    screen.update()
+    assert screen.data["achievements"] == (2, 3) and screen.data["total"] == 1200
+    assert screen.session_start is not None and screen.frame_key() == 0
+    assert "GetFriendList" not in calls and "GetRecentlyPlayedGames" not in calls  # cached between fetches
+    assert screen.status_line().startswith("Murilo: Playing Portal 2")
+    for size in SIZES:
+        assert screen.render(*size).size == size
+
+
+def test_steam_private_profile_and_secret_key(monkeypatch):
+    monkeypatch.setattr(steam.requests, "get", steam_api({"personaname": "Murilo", "personastate": 0}, private=True))
+    screen = steam.SteamScreen()
+    screen.configure({"key": "good-key", "profile": "76561198000000001"})
+    screen.update()
+    assert screen.error is None and screen.data["friends"] is None and screen.data["recent"] is None
+    assert not screen.has_content()
+    screen.render(480, 320)
+
+    screen.configure({"key": "good-key", "profile": "nobody"})
+    screen.update()
+    assert screen.error == "Steam profile not found" and screen.data is None
+    screen.configure({"key": "wrong-key-123", "profile": "76561198000000001"})
+    screen.update()
+    assert screen.error == "Invalid Web API key"
+    screen.configure({"key": "", "profile": "76561198000000001"})
+    screen.update()
+    assert screen.error == "Set a Web API key in the Steam page"
+
+    def offline(url, params=None, timeout=None):  # requests puts the address, with the key, in the message
+        raise steam.requests.ConnectionError(f"cannot reach {url}?key={params['key']}")
+    monkeypatch.setattr(steam.requests, "get", offline)
+    screen.configure({"key": "secret-key-456", "profile": "76561198000000001"})
+    with pytest.raises(steam.SteamError) as raised:
+        screen.fetch()
+    assert "secret-key-456" not in str(raised.value) and raised.value.__cause__ is None
+    assert next(f for f in steam.SteamScreen.fields if f.key == "key").kind == "secret"
 
 
 # ------------------------------------------------------------ slideshow

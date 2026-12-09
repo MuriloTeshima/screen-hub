@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, network, Spotify, now playing, slideshow, timer,
+Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, network, Spotify, now playing, Steam, slideshow, timer,
 Pomodoro) on a USB-C smart screen, fixed or in rotation, controlled from a tkinter window and a tray icon.
 See `README.md` for usage and the list of screens.
 
@@ -56,6 +56,10 @@ See `README.md` for usage and the list of screens.
 - `hub/screens/calendar.py` reads iCal addresses, which are secrets: its errors are raised as
   `CalendarError` with a message that never contains the address, because `Screen.update()` logs the
   exception text.
+- `hub/screens/steam.py` sends the Web API key in the address of every request, so it is a secret like the
+  calendar address: `_get()` turns request errors into `SteamError` (message without the address). Friends,
+  recent games and achievements are cached for minutes and answer "refused" on private profiles, which is
+  not an error (`optional=True`). The session time only counts when the hub saw the game start.
 - `library/`: display drivers copied from the turing-smart-screen-python project (mathoudebine). Avoid
   changing them; if needed, keep the original behavior.
 - `packaging/`: PyInstaller recipe (`screen-hub.spec`) and Inno Setup script (`screen-hub.iss`) for the
@@ -74,7 +78,7 @@ See `README.md` for usage and the list of screens.
 - Subprocesses on Windows need `creationflags=subprocess.CREATE_NO_WINDOW` (the packaged app has no
   console, so a console window would flash).
 - Never commit `hub-config.yaml` or `spotify-token.json` (local settings and login; `hub-config.yaml` may also
-  hold the GitHub token typed in the window). `pomodoro-history.json` and `screens/` (plugins) are also local.
+  hold the GitHub token and the Steam key typed in the window). `pomodoro-history.json` and `screens/` (plugins) are also local.
 
 ## Releases
 

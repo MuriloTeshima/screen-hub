@@ -7,7 +7,7 @@
 ![Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555)
 
 Custom screens for USB-C smart screens (Turing Smart Screen, XuanFang, Kipye, WeAct): clock and weather,
-7-day forecast, calendar, markets, GitHub, PC monitor, network, Spotify, now playing, slideshow, Pomodoro and timer, fixed or in rotation. Controlled from a window with a
+7-day forecast, calendar, markets, GitHub, PC monitor, network, Spotify, now playing, Steam, slideshow, Pomodoro and timer, fixed or in rotation. Controlled from a window with a
 live preview and from a system tray icon.
 
 | | | |
@@ -20,10 +20,12 @@ live preview and from a system tray icon.
 | Forecast | Calendar | Network |
 | ![Now playing](docs/screenshots/nowplaying.png) | ![Slideshow](docs/screenshots/slideshow.png) | ![Timer](docs/screenshots/timer.png) |
 | Now playing | Slideshow | Timer |
+| ![Steam](docs/screenshots/steam.png) | | |
+| Steam | | |
 
 ## Features
 
-- Twelve ready-made screens, drawn for any resolution and orientation.
+- Thirteen ready-made screens, drawn for any resolution and orientation.
 - Fixed mode (one screen) or rotation, with per-screen time and order. The rotation can skip screens with
   nothing to show (nothing playing, no events, timer stopped).
 - Window with a live preview and a side list with one settings page per screen; tray icon for everyday use.
@@ -101,12 +103,14 @@ versioned).
 | Network         | TCP latency + speed.cloudflare.com | 3 s (speed test: 60 min) | Optional extra host; the speed test uses up to 150 MB each time and can be turned off |
 | Spotify         | Spotify Web API                | 3 s                          | App at developer.spotify.com with redirect `http://127.0.0.1:8888/callback` + Client ID in the screen's page |
 | Now playing     | System media session           | 2 s                          | Windows: nothing to set up (any player or browser). Linux: `playerctl`. Not available on macOS |
+| Steam           | Steam Web API                  | 30 s                         | Web API key from steamcommunity.com/dev/apikey and your SteamID or profile address in the screen's page; games and playtime need *Game details* set to public in your Steam privacy settings |
 | Slideshow       | A folder on your PC            | Seconds per slide (15)       | Images, animated GIFs and `.txt` files as text slides; choose the folder in the screen's page |
 | Pomodoro        | local                          | 1 s                          | Takes over the display while running (optional); notification and sound when a phase ends; counts the focus sessions per day |
 | Timer           | local                          | 1 s                          | Countdown to a date (or days since it), a timer or a stopwatch; the timer and stopwatch can take over the display while running |
 
 The Spotify login is stored in `spotify-token.json` (local, not versioned). On Windows, a `GITHUB_TOKEN`
-saved with `setx` is read even without restarting the terminal.
+saved with `setx` is read even without restarting the terminal. The GitHub token and the Steam key typed in
+the window are saved in `hub-config.yaml`, only on your computer.
 
 ## Supported displays (revision)
 
