@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, network, Spotify, now playing, Steam, slideshow, timer,
+Screen Hub: Python app that shows custom screens (clock + weather, calendar, markets, GitHub, PC monitor, network, Spotify, now playing, Steam, Discord, slideshow, timer,
 Pomodoro) on a USB-C smart screen, fixed or in rotation, controlled from a tkinter window and a tray icon.
 See `README.md` for usage and the list of screens.
 
@@ -69,6 +69,12 @@ See `README.md` for usage and the list of screens.
   not an error (`optional=True`). The session time only counts when the hub saw the game start.
   What it shows is chosen in its page (lists, friends listed, large cover, details, ignored games); only a new
   key or profile throws the cached data away.
+- `hub/screens/discord.py` talks to the Discord desktop client through its local RPC pipe (`discord-ipc-N`). Its own
+  thread (`discord-rpc`) is the only user of the pipe: it logs in (AUTHORIZE in Discord, code exchanged at
+  discord.com with the Client Secret, tokens in `discord-token.json`), follows the voice events and publishes the
+  data itself, so `update()` only keeps it alive. Events never send commands (they may arrive while a command waits
+  for its answer): they set `resync`. Discord undoes voice settings changed by an app when the pipe closes, hence
+  `hold`. Errors have fixed messages (secrets). Tests use a fake pipe and run `_safe_step()` without the thread.
 - `library/`: display drivers copied from the turing-smart-screen-python project (mathoudebine). Avoid
   changing them; if needed, keep the original behavior.
 - `packaging/`: PyInstaller recipe (`screen-hub.spec`) and Inno Setup script (`screen-hub.iss`) for the
@@ -86,8 +92,8 @@ See `README.md` for usage and the list of screens.
 - Runtime files go to `DATA_DIRECTORY`, never next to the source (the installed app cannot write there).
 - Subprocesses on Windows need `creationflags=subprocess.CREATE_NO_WINDOW` (the packaged app has no
   console, so a console window would flash).
-- Never commit `hub-config.yaml` or `spotify-token.json` (local settings and login; `hub-config.yaml` may also
-  hold the GitHub token and the Steam key typed in the window). `pomodoro-history.json` and `screens/` (plugins) are also local.
+- Never commit `hub-config.yaml`, `spotify-token.json` or `discord-token.json` (local settings and logins; `hub-config.yaml` may also
+  hold the GitHub token, the Steam key and the Discord Client Secret typed in the window). `pomodoro-history.json` and `screens/` (plugins) are also local.
 
 ## Releases
 

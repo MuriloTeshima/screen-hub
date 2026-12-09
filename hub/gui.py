@@ -38,7 +38,7 @@ except Exception:
 ICON_PATH = MAIN_DIRECTORY / "res/icons/app/64.png"
 PREVIEW_MAX = (300, 225)
 NAV_WIDTH = 140  # navigation list (px)
-NAV_ROWS = 19  # entries visible without scrolling
+NAV_ROWS = 20  # entries visible without scrolling
 PAGE_HEIGHT = 340  # page area (px): a taller page scrolls, so the window does not grow with the settings
 PAGE_TEXT = 400  # width at which the texts of a page wrap (px)
 ORIENTATIONS = {"landscape": "Landscape", "landscape_flipped": "Landscape, turned 180°",

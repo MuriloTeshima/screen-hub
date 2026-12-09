@@ -30,5 +30,5 @@ def _data_directory() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "screen-hub"
 
 
-# Files written at runtime: hub-config.yaml, spotify-token.json, log.log, simulated display captures
+# Files written at runtime: hub-config.yaml, spotify-token.json, discord-token.json, log.log, simulated display captures
 DATA_DIRECTORY = _data_directory()

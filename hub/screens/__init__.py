@@ -5,6 +5,7 @@
 
 from hub.screens.calendar import CalendarScreen
 from hub.screens.clock import ClockScreen
+from hub.screens.discord import DiscordScreen
 from hub.screens.forecast import ForecastScreen
 from hub.screens.github import GitHubScreen
 from hub.screens.markets import MarketsScreen
@@ -18,5 +19,5 @@ from hub.screens.steam import SteamScreen
 from hub.screens.timer import TimerScreen
 
 SCREENS = [ClockScreen, ForecastScreen, CalendarScreen, MarketsScreen, GitHubScreen, PcScreen, NetworkScreen,
-           SpotifyScreen, MediaScreen, SteamScreen, SlideshowScreen,
+           SpotifyScreen, MediaScreen, SteamScreen, DiscordScreen, SlideshowScreen,
            PomodoroScreen, TimerScreen]

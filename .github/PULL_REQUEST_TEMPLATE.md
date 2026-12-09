@@ -15,4 +15,4 @@
 - [ ] SPDX header in new `.py` files
 - [ ] Interface texts in English
 - [ ] Network and slow work only in `fetch()`
-- [ ] No token, `hub-config.yaml` or `spotify-token.json` in the commits
+- [ ] No token, `hub-config.yaml`, `spotify-token.json` or `discord-token.json` in the commits
