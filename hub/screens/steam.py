@@ -26,6 +26,8 @@ RECENT_EVERY_S = 300
 ACHIEVEMENTS_EVERY_S = 120
 MAX_FRIENDS = 300  # asked for their status, 100 per request
 MAX_RECENT = 8
+LIST_SECONDS = 10  # each list, when they take turns
+WITH_FRIENDS = ("both", "friends", "turns")
 
 BG = (16, 20, 28)
 TILE = (26, 32, 44)
@@ -82,6 +84,15 @@ def person(player: dict) -> dict:
             "game": player.get("gameextrainfo") or None, "appid": str(player.get("gameid") or "") or None}
 
 
+def parse_ignored(text) -> set:
+    """Names or app numbers typed by the user, separated by commas, in lower case."""
+    return {part.strip().lower() for part in str(text or "").split(",") if part.strip()}
+
+
+def ignored(names: set, name, appid) -> bool:
+    return bool(names) and (str(name or "").strip().lower() in names or str(appid or "") in names)
+
+
 def wrap(d, text, fnt, max_width, lines=2):
     """Break a text into at most `lines` lines, the last one cut with an ellipsis."""
     out, current = [], ""
@@ -105,12 +116,25 @@ class SteamScreen(Screen):
     rotation_default = False
     fields = [Field("key", "Web API key", "secret", ""),
               Field("profile", "SteamID or profile address", "str", ""),
-              Field("friends", "Show the friends who are online", "bool", True)]
+              Field("lists", "Lists", "choice", "both",
+                    choices=[("both", "Friends and recent games"), ("friends", "Friends"),
+                             ("recent", "Recent games"), ("turns", "Both, taking turns"), ("none", "None")]),
+              Field("friends_filter", "Friends listed", "choice", "online",
+                    choices=[("online", "Everyone online"), ("playing", "Only who is playing")],
+                    when=("lists", WITH_FRIENDS)),
+              Field("large_cover", "Large cover while playing (hides the lists)", "bool", False),
+              Field("session", "Show the session time", "bool", True),
+              Field("total", "Show the total hours", "bool", True),
+              Field("achievements", "Show the achievements", "bool", True),
+              Field("ignore", "Games to ignore (commas)", "str", "")]
     help_text = ("Create a key at steamcommunity.com/dev/apikey (any domain name works) and paste it here. "
                  "It is saved only on this computer.\n"
                  "The profile is your 17-digit SteamID, your custom profile name or the address of your "
                  "profile page. Games and playtime only appear when \"Game details\" is public in the "
-                 "privacy settings of your Steam profile.")
+                 "privacy settings of your Steam profile.\n"
+                 "Games to ignore: names or app numbers that never count as playing and stay out of the "
+                 "recent games (e.g. Wallpaper Engine). With no list to show, the screen only has content "
+                 "while you play.")
 
     def __init__(self):
         super().__init__()
@@ -128,9 +152,18 @@ class SteamScreen(Screen):
         self.session_app = None
         self.session_start = None  # None when the game was already running at the first fetch
 
+    def configure(self, settings):
+        settings = dict(settings or {})
+        if settings.get("friends") is False and "lists" not in settings:  # setting of the first version
+            settings["lists"] = "recent"
+        super().configure(settings)
+
     def on_settings_changed(self, old):
-        self._reset()
-        self.data = None
+        if any(old.get(k) != self.settings.get(k) for k in ("key", "profile")):
+            self._reset()
+            self.data = None
+        else:  # what is shown changed: keep the session time, read the friends again on the next fetch
+            self.friends_at = None
 
     # ------------------------------------------------------------ data
     def _get(self, path, optional=False, **params):
@@ -199,9 +232,12 @@ class SteamScreen(Screen):
         if not players:
             raise SteamError("Steam profile not found")
         me = person(players[0])
+        skipped = parse_ignored(self.settings.get("ignore"))
+        if ignored(skipped, me["game"], me["appid"]):
+            me["game"] = me["appid"] = None
 
         friends = None
-        if self.settings.get("friends"):
+        if self.settings.get("lists") in WITH_FRIENDS:
             if self._due(self.friends_at, FRIENDS_EVERY_S, now):
                 answer = self._get("ISteamUser/GetFriendList/v1", optional=True, steamid=self.steam_id,
                                    relationship="friend")
@@ -209,7 +245,9 @@ class SteamScreen(Screen):
                     str(f["steamid"]) for f in answer.get("friendslist", {}).get("friends", [])][:MAX_FRIENDS]
                 self.friends_at = now
             if self.friend_ids is not None:
-                friends = [p for p in map(person, self._players(self.friend_ids)) if p["state"] or p["game"]]
+                playing = self.settings.get("friends_filter") == "playing"
+                friends = [p for p in map(person, self._players(self.friend_ids))
+                           if p["game"] or (p["state"] and not playing)]
                 friends.sort(key=lambda p: (not p["game"], p["state"] != 1, p["name"].lower()))
 
         if self._due(self.recent_at, RECENT_EVERY_S, now):
@@ -236,7 +274,10 @@ class SteamScreen(Screen):
                 self.achievements_app, self.achievements_at = appid, now
             cover = self._cover(appid)
         total = next((g["total"] for g in self.recent or [] if g["appid"] == appid), None) if appid else None
-        return {"me": me, "friends": friends, "recent": self.recent, "cover": cover, "total": total,
+        recent = self.recent
+        if recent is not None:
+            recent = [g for g in recent if not ignored(skipped, g["name"], g["appid"])]
+        return {"me": me, "friends": friends, "recent": recent, "cover": cover, "total": total,
                 "achievements": self.achievements if appid else None}
 
     def describe_error(self, e):
@@ -247,10 +288,39 @@ class SteamScreen(Screen):
             return False
         return bool(self.data["me"]["game"] or self.data["friends"])
 
+    def _lists(self, data):
+        """(title, rows, text when empty) of the lists chosen in the settings that Steam let us read."""
+        chosen = self.settings.get("lists")
+        lists = []
+        if data["recent"] is not None and chosen in ("both", "recent", "turns"):
+            rows = [(g["name"], f"{hours_text(g['two_weeks'])} in 2 weeks · {hours_text(g['total'])} total", DIM,
+                     None) for g in data["recent"]]
+            lists.append(("RECENTLY PLAYED", rows, "Nothing in the last 2 weeks"))
+        if data["friends"] is not None:
+            rows = [(p["name"], p["game"] or STATES.get(p["state"], "Online"), state_color(p), state_color(p))
+                    for p in data["friends"]]
+            playing = self.settings.get("friends_filter") == "playing"
+            lists.append((f"FRIENDS · {len(rows)} {'PLAYING' if playing else 'ONLINE'}", rows,
+                          "Nobody is playing" if playing else "Nobody is online"))
+        return lists
+
+    def _turn(self):
+        """Which list is showing when they take turns (None: no turns)."""
+        data = self.data
+        if not data or self.settings.get("lists") != "turns":
+            return None
+        if data["me"]["game"] and self.settings.get("large_cover"):
+            return None
+        if data["recent"] is None or data["friends"] is None:
+            return None
+        return int(datetime.now().timestamp() // LIST_SECONDS) % 2
+
     def frame_key(self):
-        if self.data and self.data["me"]["game"] and self.session_start:
-            return int((datetime.now() - self.session_start).total_seconds() // 60)
-        return None
+        minute = None
+        if self.data and self.data["me"]["game"] and self.session_start and self.settings.get("session"):
+            minute = int((datetime.now() - self.session_start).total_seconds() // 60)
+        turn = self._turn()
+        return minute if turn is None else (minute, turn)
 
     def status_line(self):
         if not self.data:
@@ -259,7 +329,8 @@ class SteamScreen(Screen):
         text = f"Playing {me['game']}" if me["game"] else STATES.get(me["state"], "Online")
         friends = self.data["friends"]
         if friends is not None:
-            text += f" · {len(friends)} friend{'' if len(friends) == 1 else 's'} online"
+            what = "playing" if self.settings.get("friends_filter") == "playing" else "online"
+            text += f" · {len(friends)} friend{'' if len(friends) == 1 else 's'} {what}"
         return f"{me['name']}: {text}"
 
     # ------------------------------------------------------------ rendering
@@ -293,15 +364,10 @@ class SteamScreen(Screen):
         for line in wrap(d, me["game"], f_name, width):
             d.text((tx, y), line, font=f_name, fill=FG, anchor="lt")
             y += int(23 * s)
-        parts = []
-        if self.session_start:
-            parts.append(session_text((datetime.now() - self.session_start).total_seconds()))
-        if data["total"]:
-            parts.append(f"{hours_text(data['total'])} total")
         f_small = font(FONT_REGULAR, int(12 * s))
-        d.text((tx, cy + int(65 * s)), ellipsize(d, " · ".join(parts), f_small, width), font=f_small, fill=DIM,
-               anchor="lt")
-        if data["achievements"]:
+        d.text((tx, cy + int(65 * s)), ellipsize(d, " · ".join(self._times(data)), f_small, width), font=f_small,
+               fill=DIM, anchor="lt")
+        if data["achievements"] and self.settings.get("achievements"):
             done, total = data["achievements"]
             d.text((tx, cy + ch - int(11 * s)), ellipsize(d, f"{done} / {total} achievements", f_small, width),
                    font=f_small, fill=DIM, anchor="lb")
@@ -310,6 +376,57 @@ class SteamScreen(Screen):
             if done:
                 d.rounded_rectangle((tx, by0, tx + max(by1 - by0, width * done / total), by1), radius=int(3 * s),
                                     fill=accent)
+
+    def _times(self, data):
+        parts = []
+        if self.session_start and self.settings.get("session"):
+            parts.append(session_text((datetime.now() - self.session_start).total_seconds()))
+        if data["total"] and self.settings.get("total"):
+            parts.append(f"{hours_text(data['total'])} total")
+        return parts
+
+    def _draw_large(self, img, d, data, box, s):
+        """The cover as large as it fits, the name and the chosen details below it."""
+        x0, y0, x1, y1 = box
+        me = data["me"]
+        accent = prefs.accent(IN_GAME)
+        achievements = data["achievements"] if self.settings.get("achievements") else None
+        parts = self._times(data)
+        if achievements:
+            parts.append(f"{achievements[0]} / {achievements[1]} achievements")
+        strip = int(((46 if parts else 26) + (10 if achievements else 0)) * s)
+        cw = x1 - x0
+        ch = int(cw * COVER_RATIO)
+        room = y1 - y0 - strip
+        if ch > room:
+            ch = room
+            cw = int(ch / COVER_RATIO)
+        cx = x0 + (x1 - x0 - cw) // 2
+        if data["cover"] is not None:
+            img.paste(self._scaled_cover(me["appid"], data["cover"], (cw, ch)), (cx, y0))
+        else:
+            d.rectangle((cx, y0, cx + cw, y0 + ch), fill=TILE)
+            d.text((cx + cw // 2, y0 + ch // 2), "STEAM", font=font(FONT_BOLD, int(30 * s)), fill=OFFLINE,
+                   anchor="mm")
+        y = y0 + ch + int(8 * s)
+        f_label = font(FONT_BOLD, int(11 * s))
+        label = "NOW PLAYING"
+        d.text((x1, y + int(10 * s)), label, font=f_label, fill=accent, anchor="rm")
+        f_name = font(FONT_BOLD, int(19 * s))
+        room = x1 - x0 - d.textlength(label, font=f_label) - int(10 * s)
+        d.text((x0, y + int(10 * s)), ellipsize(d, me["game"], f_name, room), font=f_name, fill=FG, anchor="lm")
+        if parts:
+            f_small = font(FONT_REGULAR, int(12 * s))
+            d.text((x0, y + int(31 * s)), ellipsize(d, " · ".join(parts), f_small, x1 - x0), font=f_small,
+                   fill=DIM, anchor="lm")
+        if achievements:
+            done, total = achievements
+            by0 = y + int((44 if parts else 24) * s)
+            by1 = by0 + int(6 * s)
+            d.rounded_rectangle((x0, by0, x1, by1), radius=int(3 * s), fill=TILE)
+            if done:
+                d.rounded_rectangle((x0, by0, x0 + max(by1 - by0, (x1 - x0) * done / total), by1),
+                                    radius=int(3 * s), fill=accent)
 
     @staticmethod
     def _draw_list(d, box, title, rows, empty, s):
@@ -377,24 +494,22 @@ class SteamScreen(Screen):
             return img
 
         gap = int(6 * s)
+        if data["me"]["game"] and self.settings.get("large_cover"):
+            self._draw_large(img, d, data, (pad, top, w - pad, h - pad), s)
+            return img
         if data["me"]["game"]:
             bottom = top + int(121 * s)
             self._draw_playing(img, d, data, (pad, top, w - pad, bottom), s)
             top = bottom + gap
 
-        lists = []
-        if data["recent"] is not None:
-            rows = [(g["name"], f"{hours_text(g['two_weeks'])} in 2 weeks · {hours_text(g['total'])} total", DIM,
-                     None) for g in data["recent"]]
-            lists.append(("RECENTLY PLAYED", rows, "Nothing in the last 2 weeks"))
-        if data["friends"] is not None:
-            rows = [(p["name"], p["game"] or STATES.get(p["state"], "Online"), state_color(p), state_color(p))
-                    for p in data["friends"]]
-            lists.append((f"FRIENDS · {len(rows)} ONLINE", rows, "Nobody is online"))
+        lists = self._lists(data)
+        turn = self._turn()
+        if turn is not None:
+            lists = [lists[turn]]
         if not lists:
             if not data["me"]["game"]:
                 f_msg = font(FONT_REGULAR, int(15 * s))
-                msg = "Not playing" if not self.settings.get("friends") else "Game details and friends are private"
+                msg = "Not playing" if self.settings.get("lists") == "none" else "Nothing to show: the profile is private"
                 d.text((w // 2, (top + h) // 2), ellipsize(d, msg, f_msg, w - 2 * pad), font=f_msg, fill=DIM,
                        anchor="mm")
             return img

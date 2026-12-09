@@ -399,6 +399,46 @@ def test_steam_idle_then_playing(monkeypatch):
         assert screen.render(*size).size == size
 
 
+def test_steam_options(monkeypatch):
+    me = {"personaname": "Murilo", "personastate": 1, "gameextrainfo": "Portal 2", "gameid": "620"}
+    calls = []
+    monkeypatch.setattr(steam.requests, "get", steam_api(me, calls=calls))
+    base = {"key": "good-key", "profile": "76561198000000001"}
+    screen = steam.SteamScreen()
+
+    screen.configure({**base, "friends_filter": "playing"})
+    screen.update()
+    assert [p["name"] for p in screen.data["friends"]] == ["Ana"]
+    assert screen.status_line().endswith("1 friend playing")
+
+    screen.configure({**base, "lists": "none", "ignore": "Wallpaper Engine, portal 2"})
+    del calls[:]
+    screen.update()
+    assert "GetFriendList" not in calls and "GetPlayerAchievements" not in calls
+    assert screen.data["me"]["game"] is None and screen.data["recent"] == [] and screen.data["friends"] is None
+    assert not screen.has_content()
+    screen.configure({**base, "ignore": "620"})  # the app number also works
+    screen.update()
+    assert screen.data["me"]["game"] is None and screen.data["recent"] == []
+
+    screen.configure({**base, "friends": False})  # setting of the first version
+    assert screen.settings["lists"] == "recent"
+    screen.update()
+    assert screen.data["friends"] is None and screen.data["me"]["game"] == "Portal 2"
+
+    screen.configure({**base, "lists": "turns"})
+    screen.update()
+    assert screen.frame_key()[1] in (0, 1) and len(screen._lists(screen.data)) == 2
+    screen.configure({**base, "lists": "turns", "large_cover": True, "session": False})
+    screen.update()
+    assert screen.frame_key() is None  # no list and no session time: nothing changes between fetches
+    for options in ({}, {"achievements": False, "total": False}):
+        screen.configure({**base, "large_cover": True, **options})
+        screen.update()
+        for size in SIZES:
+            assert screen.render(*size).size == size
+
+
 def test_steam_private_profile_and_secret_key(monkeypatch):
     monkeypatch.setattr(steam.requests, "get", steam_api({"personaname": "Murilo", "personastate": 0}, private=True))
     screen = steam.SteamScreen()

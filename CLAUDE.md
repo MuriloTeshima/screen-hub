@@ -67,6 +67,8 @@ See `README.md` for usage and the list of screens.
   calendar address: `_get()` turns request errors into `SteamError` (message without the address). Friends,
   recent games and achievements are cached for minutes and answer "refused" on private profiles, which is
   not an error (`optional=True`). The session time only counts when the hub saw the game start.
+  What it shows is chosen in its page (lists, friends listed, large cover, details, ignored games); only a new
+  key or profile throws the cached data away.
 - `library/`: display drivers copied from the turing-smart-screen-python project (mathoudebine). Avoid
   changing them; if needed, keep the original behavior.
 - `packaging/`: PyInstaller recipe (`screen-hub.spec`) and Inno Setup script (`screen-hub.iss`) for the

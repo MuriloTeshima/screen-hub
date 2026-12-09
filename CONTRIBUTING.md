@@ -65,7 +65,7 @@ The steps are in the [README](README.md#create-a-new-screen). In short: a `Scree
 ```powershell
 pip install pyinstaller
 pyinstaller --noconfirm packaging/screen-hub.spec     # -> dist\screen-hub\screen-hub.exe
-ISCC /DAppVersion=0.14.0 packaging\screen-hub.iss      # -> dist\screen-hub-0.14.0-windows-setup.exe
+ISCC /DAppVersion=0.14.1 packaging\screen-hub.iss      # -> dist\screen-hub-0.14.1-windows-setup.exe
 ```
 
 The second step needs [Inno Setup 6](https://jrsoftware.org/isinfo.php). To try a build without touching
