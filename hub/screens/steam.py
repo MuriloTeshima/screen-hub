@@ -286,7 +286,8 @@ class SteamScreen(Screen):
 
         tx = cx + cw + int(12 * s)
         width = x1 - inner - tx
-        d.text((tx, cy), "NOW PLAYING", font=font(FONT_BOLD, int(11 * s)), fill=IN_GAME, anchor="lt")
+        accent = prefs.accent(IN_GAME)
+        d.text((tx, cy), "NOW PLAYING", font=font(FONT_BOLD, int(11 * s)), fill=accent, anchor="lt")
         f_name = font(FONT_BOLD, int(19 * s))
         y = cy + int(17 * s)
         for line in wrap(d, me["game"], f_name, width):
@@ -308,7 +309,7 @@ class SteamScreen(Screen):
             d.rounded_rectangle((tx, by0, tx + width, by1), radius=int(3 * s), fill=BG)
             if done:
                 d.rounded_rectangle((tx, by0, tx + max(by1 - by0, width * done / total), by1), radius=int(3 * s),
-                                    fill=IN_GAME)
+                                    fill=accent)
 
     @staticmethod
     def _draw_list(d, box, title, rows, empty, s):

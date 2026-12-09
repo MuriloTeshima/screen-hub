@@ -184,7 +184,7 @@ class CalendarScreen(Screen):
         y = pad + int(24 * s)
         card_h = int(104 * s)
         in_progress = main["all_day"] or main["start"] <= now
-        color = NOW if in_progress else ACCENT
+        color = NOW if in_progress else prefs.accent(ACCENT)
         d.rounded_rectangle((pad, y, w - pad, y + card_h), radius=int(8 * s), fill=TILE)
         d.rounded_rectangle((pad, y, pad + int(5 * s), y + card_h), radius=int(2 * s), fill=color)
         x = pad + int(16 * s)

@@ -31,10 +31,14 @@ See `README.md` for usage and the list of screens.
 - `hub/update.py`: `UpdateChecker` thread asks the GitHub API for the latest release once a day
   (`check_updates` in the config, About page) and exposes `available` / `url` / `status`, which the window
   polls in `_tick`. It never downloads anything.
-- `hub/prefs.py`: temperature unit and clock format (`prefs.temp()`, `prefs.clock()`, `prefs.hour()`); screens keep
-  Celsius / 24 h data and convert only when drawing. `hub/notify.py`: `notify.send()` from any thread, the
+- `hub/prefs.py`: temperature unit, clock format and accent color (`prefs.temp()`, `prefs.clock()`, `prefs.hour()`,
+  `prefs.accent(default)`); screens keep Celsius / 24 h data and convert only when drawing, and pass their own
+  highlight color to `prefs.accent()` (colors with a meaning, such as red / green, are not replaced). `hub/notify.py`: `notify.send()` from any thread, the
   window shows it through the tray icon and the sound uses what the system has. `hub/idle.py` and
   `hub/hotkeys.py` are Windows only (ctypes) and report "unsupported" elsewhere.
+- `hub/remote.py`: optional HTTP server on 127.0.0.1 (`remote` in the config, port 47822) for scripts and
+  shortcuts. Commands run in the Tk thread through the `self.actions` queue (`HubWindow._remote_command`).
+  `allowed()` refuses what a web page could send (Origin, cross-site, foreign Host); keep that check.
 - `hub/plugins.py`: imports every `.py` of `DATA_DIRECTORY/screens` at startup (`screen-hub.py` extends `SCREENS`
   before loading the settings) and keeps the load errors for the Preferences page. A failing `render()` of any
   screen is caught by the engine, which shows an error frame instead.
@@ -48,6 +52,9 @@ See `README.md` for usage and the list of screens.
   `winrt-*` packages (imported inside `fetch()`, Windows only) and `playerctl` on Linux.
 - `hub/screens/forecast.py` reuses the icons and `geocode()` of `clock.py`; with no city of its own it
   follows the clock's city through `clock.shared`.
+- `hub/screens/pc.py` has two pages (`page()`, also the `frame_key()`): the overview and disks + top
+  processes. Processes are only read while that page can be shown (`ProcessSampler`, every 4 s, ~0.25 s
+  each time on Windows), added up per program name, CPU as a share of all cores.
 - `hub/screens/network.py` times TCP connections for the latency (no ping subprocess, no admin) and runs
   the speed test in its own thread, started from `fetch()` or the page button; the server refuses downloads
   above ~50 MB per request, so it fetches several smaller files.

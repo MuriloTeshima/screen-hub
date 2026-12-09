@@ -9,15 +9,16 @@ import platform
 import queue
 import re
 import subprocess
+import threading
 import tkinter as tk
 import webbrowser
 from datetime import datetime
-from tkinter import filedialog, ttk
+from tkinter import colorchooser, filedialog, ttk
 
 from PIL import Image, ImageTk
 from serial.tools.list_ports import comports
 
-from hub import __version__, config as hub_config, hotkeys, idle, notify, plugins
+from hub import __version__, config as hub_config, hotkeys, idle, notify, plugins, prefs, remote
 from hub.config import MAIN_DIRECTORY
 from hub.engine import Engine, REVISIONS
 from hub.update import PROJECT_URL, UpdateChecker
@@ -46,8 +47,22 @@ HALF_HOURS = [f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 30)]
 
 
 CUSTOM_CHOICE = "Custom (type it)"
+OWN_COLORS = "The colors of each screen"
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
+
+
+def accent_label(value) -> str:
+    """Text of the accent color selector for a stored color."""
+    color = prefs.parse_color(value)
+    if not color:
+        return OWN_COLORS
+    value = "#%02x%02x%02x" % color
+    return next((name for name, preset in prefs.ACCENTS if preset == value), value)
+
+
+def accent_value(text) -> str:
+    return next((preset for name, preset in prefs.ACCENTS if name == text), text if prefs.parse_color(text) else "")
 
 
 def choice_label(field, value) -> str:
@@ -218,9 +233,11 @@ class HubWindow:
             self._titlebar(dark)
 
         self.hotkeys = hotkeys.Hotkeys(lambda action: self.actions.put(lambda: self._hotkey(action)))
+        self.remote = remote.Remote(self._remote_request)
         self._build()
         self._load_vars(engine.get_config())
         self.hotkeys.set_enabled(bool(engine.get_config().get("hotkeys")))
+        self._configure_remote(engine.get_config())
 
         self.tray = self._create_tray()
         self.root.protocol("WM_DELETE_WINDOW", self.hide if self.tray else self.quit)
@@ -533,6 +550,15 @@ class HubWindow:
                         command=self.apply).grid(sticky="w", pady=2)
         ttk.Checkbutton(tab, text="12-hour clock (AM / PM)", variable=self.clock_12h_var,
                         command=self.apply).grid(sticky="w", pady=2)
+        self.accent_var = tk.StringVar()
+        accent = ttk.Frame(tab)
+        accent.grid(sticky="w", pady=(6, 2))
+        ttk.Label(accent, text="Accent color").grid(row=0, column=0)
+        combo = ttk.Combobox(accent, textvariable=self.accent_var, state="readonly", width=18,
+                             values=[OWN_COLORS] + [name for name, _ in prefs.ACCENTS])
+        combo.grid(row=0, column=1, padx=8)
+        combo.bind("<<ComboboxSelected>>", lambda e: self.apply())
+        ttk.Button(accent, text="Other...", command=self._pick_accent).grid(row=0, column=2)
         if hotkeys.supported():
             ttk.Checkbutton(tab, text="Keyboard shortcuts that work in any program", variable=self.hotkeys_var,
                             command=self.apply).grid(sticky="w", pady=(12, 2))
@@ -541,6 +567,18 @@ class HubWindow:
             self.hotkeys_status = tk.StringVar()
             ttk.Label(tab, textvariable=self.hotkeys_status, foreground="#e0a030", wraplength=PAGE_TEXT,
                       justify="left").grid(sticky="w", padx=(28, 0))
+
+        self.remote_var, self.remote_port_var, self.remote_status = tk.BooleanVar(), tk.IntVar(), tk.StringVar()
+        ttk.Checkbutton(tab, text="Control from other programs of this computer (HTTP)", variable=self.remote_var,
+                        command=self.apply).grid(sticky="w", pady=(12, 2))
+        port = ttk.Frame(tab)
+        port.grid(sticky="w", padx=(28, 0))
+        ttk.Label(port, text="Port").grid(row=0, column=0)
+        ttk.Spinbox(port, from_=1024, to=65535, textvariable=self.remote_port_var, width=6).grid(row=0, column=1, padx=6)
+        ttk.Label(port, textvariable=self.remote_status, foreground="#e0a030").grid(row=0, column=2, padx=6)
+        commands = "\n".join(f"/{path}: {what}" for path, what in remote.COMMANDS)
+        ttk.Label(tab, text="Open one of these addresses from a script, a shortcut or a Stream Deck:\n" + commands,
+                  foreground="#8a94a6", wraplength=PAGE_TEXT, justify="left").grid(sticky="w", padx=(28, 0), pady=(2, 0))
 
         ttk.Label(tab, text="Your own screens", font=("Segoe UI", 10, "bold")).grid(sticky="w", pady=(14, 2))
         loaded = [s.name for s in self.screens.values() if type(s).__module__.startswith("screen_hub_plugin_")]
@@ -570,6 +608,74 @@ class HubWindow:
             self.engine.next_screen()
         elif action in self.screens:
             self.engine.run_action(action, "toggle")
+
+    def _pick_accent(self):
+        current = accent_value(self.accent_var.get()) or prefs.ACCENTS[0][1]
+        color = colorchooser.askcolor(color=current, parent=self.root, title="Accent color")[1]
+        if color:
+            self.accent_var.set(accent_label(color))
+            self.apply()
+
+    # ------------------------------------------------------------ local control (hub/remote.py)
+    def _configure_remote(self, cfg):
+        settings = cfg.get("remote") or hub_config.DEFAULT_REMOTE
+        self.remote.configure(bool(settings["enabled"]), int(settings["port"]))
+
+    def _set_mode(self, mode, screen=None):
+        cfg = self.engine.get_config()
+        cfg["mode"] = mode
+        if screen:
+            cfg["fixed_screen"] = screen
+        self._set_config(cfg)
+        self._load_vars(cfg)
+
+    def _remote_request(self, parts):
+        """Called from a server thread: the command runs in the Tk thread, like the tray actions."""
+        done, answer = threading.Event(), []
+
+        def run():
+            try:
+                answer.append(self._remote_command(parts))
+            except Exception as e:
+                logger.warning(f"Local control failed: {type(e).__name__}")
+            done.set()
+        self.actions.put(run)
+        done.wait(timeout=5)
+        return answer[0] if answer else (503, {"ok": False, "error": "Screen Hub is busy"})
+
+    def _remote_status(self):
+        cfg = self.engine.get_config()
+        return {"ok": True, "app": "Screen Hub", "version": __version__, "mode": cfg["mode"],
+                "fixed_screen": cfg["fixed_screen"], "showing": self.engine.current,
+                "display": self.engine.status_text(),
+                "screens": [{"id": sid, "name": screen.name, "actions": [aid for aid, _ in screen.actions],
+                             "status": screen.status_line()} for sid, screen in self.screens.items()]}
+
+    def _remote_command(self, parts):
+        command, args = (parts[0].lower() if parts else "status"), parts[1:]
+        if command == "status" and not args:
+            return 200, self._remote_status()
+        if command == "next" and not args:
+            self.engine.next_screen()
+        elif command == "rotate" and not args:
+            self._set_mode("rotate")
+        elif command == "reconnect" and not args:
+            self.engine.reconnect()
+        elif command == "screen" and len(args) == 1:
+            if args[0] not in self.screens:
+                return 404, {"ok": False, "error": f"Unknown screen: {args[0]}", "screens": list(self.screens)}
+            self._set_mode("fixed", args[0])
+        elif command == "action" and len(args) == 2:
+            screen = self.screens.get(args[0])
+            if screen is None:
+                return 404, {"ok": False, "error": f"Unknown screen: {args[0]}", "screens": list(self.screens)}
+            actions = [aid for aid, _ in screen.actions]
+            if args[1] not in actions:
+                return 404, {"ok": False, "error": f"Unknown action: {args[1]}", "actions": actions}
+            self.engine.run_action(args[0], args[1])
+        else:
+            return 404, {"ok": False, "error": "Unknown command", "commands": [path for path, _ in remote.COMMANDS]}
+        return 200, {"ok": True}
 
     def _build_about_tab(self):
         tab = self._add_page("about", "About")
@@ -653,6 +759,9 @@ class HubWindow:
         self.skip_empty_var.set(bool(cfg.get("skip_empty")))
         self.fahrenheit_var.set(bool(cfg["prefs"]["fahrenheit"]))
         self.clock_12h_var.set(bool(cfg["prefs"]["clock_12h"]))
+        self.accent_var.set(accent_label(cfg["prefs"].get("accent")))
+        self.remote_var.set(bool(cfg["remote"]["enabled"]))
+        self.remote_port_var.set(int(cfg["remote"]["port"]))
         self.hotkeys_var.set(bool(cfg.get("hotkeys")))
         self.night_var.set(bool(cfg["night"]["enabled"]))
         self.night_start_var.set(cfg["night"]["start"])
@@ -682,7 +791,10 @@ class HubWindow:
         cfg["rotation"] = self._read_rotation()
         cfg["check_updates"] = bool(self.check_updates_var.get())
         cfg["skip_empty"] = bool(self.skip_empty_var.get())
-        cfg["prefs"] = {"fahrenheit": bool(self.fahrenheit_var.get()), "clock_12h": bool(self.clock_12h_var.get())}
+        cfg["prefs"] = {"fahrenheit": bool(self.fahrenheit_var.get()), "clock_12h": bool(self.clock_12h_var.get()),
+                        "accent": accent_value(self.accent_var.get())}
+        cfg["remote"] = {"enabled": bool(self.remote_var.get()),
+                         "port": read_int(self.remote_port_var, 1024, 65535, cfg["remote"]["port"])}
         cfg["hotkeys"] = bool(self.hotkeys_var.get())
         try:
             idle_minutes = max(0, int(self.idle_var.get()))
@@ -729,6 +841,7 @@ class HubWindow:
         self.engine.apply(cfg)
         self.updates.enabled = bool(cfg.get("check_updates", True))
         self.hotkeys.set_enabled(bool(cfg.get("hotkeys")))
+        self._configure_remote(cfg)
         try:
             hub_config.save(cfg)
         except OSError as e:
@@ -754,6 +867,7 @@ class HubWindow:
         if hotkeys.supported():
             taken = self.hotkeys.failed if self.hotkeys.thread else []
             self.hotkeys_status.set("In use by another program: " + "; ".join(taken) if taken else "")
+        self.remote_status.set(self.remote.error or self.remote.address())
         while not notify.pending.empty():  # notices from the screens: shown by the tray icon
             title, message = notify.pending.get()
             if self.tray:
@@ -780,14 +894,6 @@ class HubWindow:
         def run(fn):  # tray callbacks run in the tray thread: forward them to the Tk thread
             return lambda icon, item: self.actions.put(fn)
 
-        def set_mode(mode, screen=None):
-            cfg = self.engine.get_config()
-            cfg["mode"] = mode
-            if screen:
-                cfg["fixed_screen"] = screen
-            self._set_config(cfg)
-            self._load_vars(cfg)
-
         def is_fixed(sid):
             return lambda item: (lambda c: c["mode"] == "fixed" and c["fixed_screen"] == sid)(
                 self.engine.get_config())
@@ -797,9 +903,9 @@ class HubWindow:
 
         items = [pystray.MenuItem("Open Screen Hub", run(self.show), default=True), pystray.Menu.SEPARATOR]
         for sid, screen in self.screens.items():
-            items.append(pystray.MenuItem(screen.name, run(lambda s=sid: set_mode("fixed", s)),
+            items.append(pystray.MenuItem(screen.name, run(lambda s=sid: self._set_mode("fixed", s)),
                                           checked=is_fixed(sid), radio=True))
-        items += [pystray.MenuItem("Automatic rotation", run(lambda: set_mode("rotate")),
+        items += [pystray.MenuItem("Automatic rotation", run(lambda: self._set_mode("rotate")),
                                    checked=is_mode("rotate"), radio=True),
                   pystray.Menu.SEPARATOR]
         for sid, screen in self.screens.items():
@@ -837,6 +943,7 @@ class HubWindow:
         if self.tray:
             self.tray.visible = False
             self.tray.stop()
+        self.remote.stop()
         self.engine.stop()
         self.root.destroy()
 

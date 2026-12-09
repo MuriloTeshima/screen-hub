@@ -218,6 +218,59 @@ def test_librehardwaremonitor_old_versions_use_the_text():
     assert pc.lhm_number({"RawValue": float("nan"), "Value": "-"}) is None
 
 
+def test_disks_and_processes():
+    from collections import namedtuple
+    Part = namedtuple("Part", "device mountpoint fstype opts")
+    Usage = namedtuple("Usage", "total used free percent")
+    Times = namedtuple("Times", "user system")
+    Mem = namedtuple("Mem", "rss")
+    parts = [Part("C:\\", "C:\\", "NTFS", "rw,fixed"), Part("D:\\", "D:\\", "", "cdrom"),
+             Part("E:\\", "E:\\", "exFAT", "rw,removable"), Part("/dev/loop3", "/snap/core/1", "squashfs", "ro"),
+             Part("/dev/sda2", "/", "ext4", "rw"), Part("/dev/sda2", "/home", "ext4", "rw"),
+             Part("/dev/sdb1", "/mnt/data", "ext4", "rw")]
+
+    def usage(mount):
+        if mount.startswith("E"):
+            raise OSError("no card in the reader")
+        return Usage(1000, 250, 750, 25.0)
+    disks = pc.read_disks(parts, usage)
+    assert [d["name"] for d in disks] == ["C:", "/", "data"]  # no drive without media, loop device or repeated disk
+    assert disks[0]["free"] == 750 and disks[0]["pct"] == 25.0
+
+    sampler = pc.ProcessSampler()
+
+    def processes(chrome_seconds, game_seconds):
+        return [{"pid": 0, "name": "System Idle Process", "cpu_times": Times(9999.0, 0.0), "memory_info": Mem(8)},
+                {"pid": 10, "name": "chrome.exe", "cpu_times": Times(chrome_seconds, 0.0), "memory_info": Mem(300)},
+                {"pid": 11, "name": "chrome.exe", "cpu_times": Times(1.0, 1.0), "memory_info": Mem(200)},
+                {"pid": 20, "name": "game", "cpu_times": Times(game_seconds, 2.0), "memory_info": Mem(900)},
+                {"pid": 30, "name": "protected.exe", "cpu_times": None, "memory_info": None}]
+    cpu, memory = sampler.read(processes(5.0, 10.0), now=100.0, cores=4)
+    assert cpu is None and memory == {"chrome": 500, "game": 900}  # nothing to compare with yet
+    cpu, memory = sampler.read(processes(6.0, 14.0), now=102.0, cores=4)
+    assert cpu == {"chrome": 12.5, "game": 50.0}  # 1 s and 4 s of CPU in 2 s, on 4 cores
+    assert pc.top(cpu, 1) == [("game", 50.0)] and pc.top(memory, 5)[0] == ("game", 900)
+
+
+def test_pc_pages():
+    screen = pc.PcScreen()
+    screen.configure({})
+    assert screen.page() == 0 and screen.frame_key() == 0
+    screen.run_action("page")
+    assert screen.page() == 1
+    screen.configure({"view": "details"})
+    assert screen.page() == 1  # changing the settings forgets the button
+    sample = {"disks": [{"name": "C:", "used": 400e9, "total": 500e9, "free": 100e9, "pct": 80.0},
+                        {"name": "D:", "used": 950e9, "total": 1000e9, "free": 50e9, "pct": 95.0}],
+              "cpu": [("game", 41.5), ("chrome", 3.2)], "memory": [("chrome", 2.4e9), ("game", 1.9e9)]}
+    for details in (None, dict(sample, cpu=None), dict(sample, disks=[]), sample):
+        screen.data = {"details": details}
+        for size in SIZES:
+            assert screen.render(*size).size == size
+    screen.configure({"view": "both", "page_seconds": 5})
+    assert screen.page() in (0, 1)
+
+
 def test_gpu_from_sysfs(tmp_path):
     device = tmp_path / "card1" / "device"
     (device / "hwmon" / "hwmon3").mkdir(parents=True)
@@ -417,3 +470,20 @@ def test_slideshow_gif_frames(tmp_path):
     slide.started = time.monotonic() - 0.25
     assert slide.frame_index() == 2
     assert len(slideshow.load_slide(tmp_path / "anim.gif", (480, 320), "fill", False).frames) == 1
+
+
+# ------------------------------------------------------------ accent color
+def test_accent_color_changes_the_highlights():
+    target = datetime.now() + timedelta(days=3)
+    prefs.configure({})
+    screen = timer.TimerScreen()
+    screen.configure({"mode": "date", "date": target.strftime("%Y-%m-%d %H:%M")})
+    plain = screen.render(480, 320)
+    prefs.configure({"accent": "#f06eb4"})
+    tinted = screen.render(480, 320)
+    assert (240, 110, 180) in {color for _, color in tinted.getcolors(100000)}
+    assert (240, 110, 180) not in {color for _, color in plain.getcolors(100000)}
+    for cls in SCREENS:  # every screen still draws with an accent color
+        screen = cls()
+        screen.configure({})
+        assert screen.render(480, 320).size == (480, 320)

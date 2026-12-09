@@ -256,7 +256,7 @@ class NetworkScreen(Screen):
         for k in (1, 2, 3):
             gy = gy0 + (gy1 - gy0) * k / 4
             d.line((x0 + p, gy, x1 - p, gy), fill=mix(DIM, TILE, 0.15), width=1)
-        color = BLUE if latency is not None else RED
+        color = prefs.accent(BLUE) if latency is not None else RED
         if history:
             self._graph(d, (x0 + p, gy0, x1 - p, gy1), history, top, color, s)
         d.text((x1 - p, gy0 - int(4 * s)), f"{top} ms", font=font(FONT_REGULAR, int(10 * s)), fill=DIM, anchor="rb")

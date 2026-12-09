@@ -21,6 +21,8 @@ DEFAULT_DISPLAY = {"revision": "A", "com_port": "AUTO", "width": 320, "height": 
                    "orientation": "landscape", "partial_updates": True}
 # Lower brightness between two times of the day ("HH:MM"; the period may cross midnight)
 DEFAULT_NIGHT = {"enabled": False, "start": "22:00", "end": "07:00", "brightness": 5}
+# Control from other programs of this computer (hub/remote.py)
+DEFAULT_REMOTE = {"enabled": False, "port": 47822}
 
 
 def parse_clock(text, fallback):
@@ -53,7 +55,7 @@ def load(screen_classes) -> dict:
     screen_ids = [s.id for s in screen_classes]
     cfg = {"display": dict(DEFAULT_DISPLAY), "mode": "rotate", "fixed_screen": screen_ids[0], "rotation": [],
            "screens": {}, "check_updates": True, "prefs": dict(prefs.DEFAULTS), "skip_empty": False,
-           "night": dict(DEFAULT_NIGHT), "idle_off_minutes": 0, "hotkeys": False}
+           "night": dict(DEFAULT_NIGHT), "idle_off_minutes": 0, "hotkeys": False, "remote": dict(DEFAULT_REMOTE)}
     if HUB_CONFIG_FILE.exists():
         try:
             with open(HUB_CONFIG_FILE, "rt", encoding="utf8") as f:
@@ -63,7 +65,11 @@ def load(screen_classes) -> dict:
             if cfg["display"]["orientation"] not in ORIENTATIONS:
                 cfg["display"]["orientation"] = DEFAULT_DISPLAY["orientation"]
             cfg["check_updates"] = bool(saved.get("check_updates", True))
-            cfg["prefs"].update({k: bool(v) for k, v in (saved.get("prefs") or {}).items() if k in cfg["prefs"]})
+            cfg["prefs"] = prefs.clean(saved.get("prefs"))
+            remote = saved.get("remote") or {}
+            port = int(remote.get("port") or DEFAULT_REMOTE["port"])
+            cfg["remote"] = {"enabled": bool(remote.get("enabled", False)),
+                             "port": port if 1024 <= port <= 65535 else DEFAULT_REMOTE["port"]}
             cfg["skip_empty"] = bool(saved.get("skip_empty", False))
             cfg["hotkeys"] = bool(saved.get("hotkeys", False))
             cfg["idle_off_minutes"] = max(0, int(saved.get("idle_off_minutes") or 0))

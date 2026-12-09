@@ -36,8 +36,10 @@ live preview and from a system tray icon.
 - Landscape or portrait, each also turned 180° for a display mounted the other way up.
 - Lower brightness at night, and backlight off while the PC is idle (Windows).
 - Notification and sound when a Pomodoro phase or a timer ends.
-- Celsius or Fahrenheit, 24-hour or 12-hour clock.
+- Celsius or Fahrenheit, 24-hour or 12-hour clock, and an accent color shared by the screens.
 - Optional global keyboard shortcuts (Windows): next screen, start / pause the Pomodoro and the timer.
+- Optional control from scripts, shortcuts or a Stream Deck through a local address (see
+  [Local control](#local-control)).
 - Your own screens as plugins: drop a Python file in a folder (see [Plugin screens](#plugin-screens)).
 - New version notice in the window and the tray menu (checks the latest GitHub release once a day).
 - `SIMU` revision to use and develop without hardware.
@@ -83,12 +85,36 @@ versioned).
   in the Display page.
 - **Display** page: choose a period of the day with a lower brightness, and (Windows) after how many minutes
   without keyboard or mouse the backlight goes off.
-- **Preferences** page: temperature unit, clock format, global shortcuts and the plugin folder.
+- **Preferences** page: temperature unit, clock format, accent color (one of the presets or any color; it
+  replaces the highlight color of each screen, while colors with a meaning such as red and green stay),
+  global shortcuts, local control and the plugin folder.
 - The **About** page shows the version and lets you turn off the daily check for a new version. The check
   only asks GitHub for the latest release; nothing is downloaded or installed automatically.
 - Without a display connected, choose the **SIMU** revision in the Display page: the window preview keeps
   working.
 - Set the `SCREEN_HUB_DATA_DIR` environment variable to keep settings, login and log in another folder.
+
+## Local control
+
+Turn on **Control from other programs of this computer** in the Preferences page and Screen Hub answers at
+`http://127.0.0.1:47822` (the port can be changed). Open an address to run a command, for example from a
+script, a desktop shortcut or a Stream Deck "website" button:
+
+| Address | What it does |
+|---------|--------------|
+| `/status` | What is showing, the screens and the actions of each one (JSON) |
+| `/next` | Next screen of the rotation |
+| `/screen/<id>` | Show one screen, e.g. `/screen/clock` |
+| `/rotate` | Back to the automatic rotation |
+| `/action/<id>/<action>` | Press a button of a screen, e.g. `/action/pomodoro/toggle` or `/action/timer/toggle` |
+| `/reconnect` | Start the display again |
+
+```sh
+curl http://127.0.0.1:47822/action/pomodoro/toggle
+```
+
+It is off by default, only listens on this computer and refuses requests made by web pages. Any program
+running on your computer can use it while it is on.
 
 ## Screens
 
@@ -99,7 +125,7 @@ versioned).
 | Calendar        | iCal (.ics) address            | 5 min (countdown every minute) | Calendar address in the screen's page (Google: *Secret address in iCal format*; Outlook and iCloud also work) |
 | Markets         | Binance (crypto) + Yahoo Finance (stocks, currencies, indexes) | 5 s crypto, 60 s the rest | Up to 6 markets picked in the screen's page: presets or any Yahoo Finance symbol (default `BTC-USD`) |
 | GitHub          | GitHub API (GraphQL + REST)    | 60 s                         | Classic token (scopes `notifications`, and `repo` for private repos) pasted in the screen's page, or the `GITHUB_TOKEN` variable |
-| PC monitor      | psutil, `nvidia-smi`, LibreHardwareMonitor | 2 s              | NVIDIA GPUs are read directly. CPU temperature and AMD / Intel GPUs on Windows need [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its Remote Web Server on; on Linux they come from the kernel (AMD GPUs only) |
+| PC monitor      | psutil, `nvidia-smi`, LibreHardwareMonitor | 2 s              | Two pages, one or both taking turns: the overview, and the disks with the programs that use the most CPU and memory. NVIDIA GPUs are read directly. CPU temperature and AMD / Intel GPUs on Windows need [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) running with its Remote Web Server on; on Linux they come from the kernel (AMD GPUs only) |
 | Network         | TCP latency + speed.cloudflare.com | 3 s (speed test: 60 min) | Optional extra host; the speed test uses up to 150 MB each time and can be turned off |
 | Spotify         | Spotify Web API                | 3 s                          | App at developer.spotify.com with redirect `http://127.0.0.1:8888/callback` + Client ID in the screen's page |
 | Now playing     | System media session           | 2 s                          | Windows: nothing to set up (any player or browser). Linux: `playerctl`. Not available on macOS |
@@ -136,6 +162,7 @@ hub/prefs.py         temperature unit and clock format shared by the screens
 hub/notify.py        notifications and sound
 hub/idle.py          time since the last keyboard / mouse input (Windows)
 hub/hotkeys.py       global keyboard shortcuts (Windows)
+hub/remote.py        local control over HTTP
 hub/plugins.py       loads the user's own screens
 hub/engine.py        sole owner of the display: fetches data, picks the screen, draws and sends
 hub/gui.py           window (tkinter + sv-ttk) and tray icon (pystray)

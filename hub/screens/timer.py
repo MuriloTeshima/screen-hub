@@ -201,7 +201,7 @@ class TimerScreen(Screen):
         past = left < 0
         left = abs(left)
         days, hours, minutes = int(left // 86400), int(left % 86400 // 3600), int(left % 3600 // 60)
-        color = DIM if past else BLUE
+        color = DIM if past else prefs.accent(BLUE)
         if days:
             big, unit, sub = str(days), "day" if days == 1 else "days", f"{hours} h {minutes:02d} min"
         elif hours:

@@ -223,7 +223,7 @@ class GitHubScreen(Screen):
         # Stat tiles
         failing = sum(1 for p in data["mine"] if p["ci"] in ("FAILURE", "ERROR"))
         notif = data["notifications"]
-        tiles = [("MY PRS", str(data["mine_count"]), BLUE),
+        tiles = [("MY PRS", str(data["mine_count"]), prefs.accent(BLUE)),
                  ("CI FAILING", str(failing), RED if failing else GREEN),
                  ("REVIEWS", str(data["review_count"]), PURPLE if data["review_count"] else DIM),
                  ("NOTIFICATIONS", notif if notif is not None else "?", YELLOW if notif not in (None, "0") else DIM)]

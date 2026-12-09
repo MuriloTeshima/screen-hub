@@ -11,6 +11,7 @@ import time
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
+from hub import prefs
 from hub.screens.base import Screen, font, ellipsize, FONT_BOLD, FONT_REGULAR
 
 BG = (12, 12, 14)
@@ -45,7 +46,7 @@ class NowPlayingScreen(Screen):
     def render(self, w, h):
         s = min(w / 480, h / 320)
         item = (self.data or {}).get("item")
-        accent = self.accent
+        accent = prefs.accent(self.accent)
         if not item:
             img = Image.new("RGB", (w, h), BG)
             d = ImageDraw.Draw(img)

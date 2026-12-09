@@ -217,7 +217,7 @@ class ClockScreen(Screen):
         d.text((rx - icon_s - int(6 * s), pad + int(38 * s)), temp_txt, font=font(FONT_BOLD, int(46 * s)), fill=FG,
                anchor="rm")
         city = ellipsize(d, self.data["place"]["name"], font(FONT_BOLD, int(14 * s)), int(190 * s))
-        d.text((rx, pad + int(84 * s)), city, font=font(FONT_BOLD, int(14 * s)), fill=ACCENT, anchor="rt")
+        d.text((rx, pad + int(84 * s)), city, font=font(FONT_BOLD, int(14 * s)), fill=prefs.accent(ACCENT), anchor="rt")
 
         # Details line
         y = pad + int(124 * s)

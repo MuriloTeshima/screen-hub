@@ -39,7 +39,8 @@ def test_saved_values_are_sanitized(data_dir):
                      "night": {"enabled": True, "start": "23:30", "end": "nonsense", "brightness": 400},
                      "idle_off_minutes": -5, "screens": {"ghost": {"x": 1}, "timer": {"mode": "timer", "old": 1}}})
     cfg = config.load(SCREENS)
-    assert cfg["prefs"] == {"fahrenheit": True, "clock_12h": False}
+    assert cfg["prefs"] == {"fahrenheit": True, "clock_12h": False, "accent": ""}
+    assert cfg["remote"] == config.DEFAULT_REMOTE
     assert cfg["night"] == {"enabled": True, "start": "23:30", "end": "07:00", "brightness": 100}
     assert cfg["idle_off_minutes"] == 0
     assert "ghost" not in cfg["screens"] and "old" not in cfg["screens"]["timer"]
@@ -75,3 +76,22 @@ def test_prefs_formatting():
     assert prefs.clock(when) == "8:05 PM" and prefs.clock(when, seconds=True) == "8:05:09 PM"
     assert prefs.clock(datetime(2026, 1, 2, 0, 30)) == "12:30 AM" and prefs.clock(datetime(2026, 1, 2, 12, 0)) == "12:00 PM"
     assert prefs.hour(0) == "12AM" and prefs.hour(13) == "1PM"
+
+
+def test_accent_color(data_dir):
+    assert prefs.parse_color("#58A6ff") == (88, 166, 255) == prefs.parse_color(" 58a6ff ")
+    assert prefs.parse_color("blue") is None and prefs.parse_color("#12345") is None and prefs.parse_color(None) is None
+    prefs.configure({})
+    assert prefs.accent((1, 2, 3)) == (1, 2, 3)  # no accent chosen: the color of the screen
+    prefs.configure({"accent": "F06EB4"})
+    assert prefs.current["accent"] == "#f06eb4" and prefs.accent((1, 2, 3)) == (240, 110, 180)
+    prefs.configure({"accent": "not a color"})
+    assert prefs.current["accent"] == "" and prefs.accent((1, 2, 3)) == (1, 2, 3)
+    assert all(prefs.parse_color(value) for _, value in prefs.ACCENTS)
+
+    write(data_dir, {"prefs": {"accent": "#AA78FA", "clock_12h": 1}, "remote": {"enabled": 1, "port": 80}})
+    cfg = config.load(SCREENS)
+    assert cfg["prefs"] == {"fahrenheit": False, "clock_12h": True, "accent": "#aa78fa"}
+    assert cfg["remote"] == {"enabled": True, "port": config.DEFAULT_REMOTE["port"]}  # system ports are refused
+    write(data_dir, {"remote": {"enabled": False, "port": 50123}})
+    assert config.load(SCREENS)["remote"] == {"enabled": False, "port": 50123}

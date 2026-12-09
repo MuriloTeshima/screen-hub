@@ -1,16 +1,42 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Preferences shared by every screen (General > Preferences in the window): temperature unit and clock
-# format. Screens keep their data in Celsius and 24 h and only convert when they draw.
+# Preferences shared by every screen (General > Preferences in the window): temperature unit, clock format
+# and accent color. Screens keep their data in Celsius and 24 h and only convert when they draw.
 
-DEFAULTS = {"fahrenheit": False, "clock_12h": False}
+import re
+
+DEFAULTS = {"fahrenheit": False, "clock_12h": False, "accent": ""}  # accent: "#rrggbb", or "" = each screen's own
 current = dict(DEFAULTS)
+# Accent colors offered in the window: (name, "#rrggbb")
+ACCENTS = [("Blue", "#58a6ff"), ("Cyan", "#3cd2dc"), ("Green", "#3fc878"), ("Yellow", "#f0c040"),
+           ("Orange", "#fa9a3c"), ("Red", "#f05a50"), ("Pink", "#f06eb4"), ("Purple", "#aa78fa")]
+
+
+def parse_color(text):
+    """(r, g, b) from '#rrggbb' (the '#' is optional), or None."""
+    match = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(text or "").strip())
+    return tuple(int(match.group(1)[i:i + 2], 16) for i in (0, 2, 4)) if match else None
+
+
+def clean(values) -> dict:
+    """The preferences of a settings file, with the defaults for what is missing or invalid."""
+    out = dict(DEFAULTS)
+    for key, default in DEFAULTS.items():
+        if key in (values or {}):
+            out[key] = type(default)(values[key] if values[key] is not None else default)
+    color = parse_color(out["accent"])
+    out["accent"] = "#%02x%02x%02x" % color if color else ""
+    return out
 
 
 def configure(values):
     """Called by the engine when the settings are loaded or applied."""
-    for key, default in DEFAULTS.items():
-        current[key] = type(default)((values or {}).get(key, default))
+    current.update(clean(values))
+
+
+def accent(default):
+    """The highlight color of a screen: the one chosen in the window, else the screen's own."""
+    return parse_color(current["accent"]) or default
 
 
 def degrees(celsius: float) -> float:
