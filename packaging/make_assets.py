@@ -75,8 +75,8 @@ def make_banner(icon: Image.Image):
     canvas.alpha_composite(icon.resize((190, 190), Image.LANCZOS), (left - 8, 78))  # display only, no cable
     d.text((left, 330), "Screen Hub", font=ImageFont.truetype(FONT_BOLD, 76), fill=(240, 244, 250), anchor="ls")
     f_tag = ImageFont.truetype(FONT_REGULAR, 27)
-    for i, line in enumerate(("Custom screens for USB-C smart screens:", "clock and weather, markets, GitHub,",
-                              "PC monitor, Spotify and Pomodoro.")):
+    for i, line in enumerate(("Custom screens for USB-C smart screens:", "clock, weather, calendar, markets, GitHub,",
+                              "PC monitor, network, Spotify, now playing,", "slideshow, Pomodoro and timer.")):
         d.text((left + 2, 372 + i * 38), line, font=f_tag, fill=(168, 180, 200), anchor="ls")
 
     # Right: three screenshots, stacked diagonally (back to front)
