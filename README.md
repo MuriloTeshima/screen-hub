@@ -16,6 +16,10 @@ live preview and from a system tray icon.
 | Clock + weather | Markets | GitHub |
 | ![PC monitor](docs/screenshots/pc.png) | ![Spotify](docs/screenshots/spotify.png) | ![Pomodoro](docs/screenshots/pomodoro.png) |
 | PC monitor | Spotify | Pomodoro |
+| ![Forecast](docs/screenshots/forecast.png) | ![Calendar](docs/screenshots/calendar.png) | ![Network](docs/screenshots/network.png) |
+| Forecast | Calendar | Network |
+| ![Now playing](docs/screenshots/nowplaying.png) | ![Slideshow](docs/screenshots/slideshow.png) | ![Timer](docs/screenshots/timer.png) |
+| Now playing | Slideshow | Timer |
 
 ## Features
 
